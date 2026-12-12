@@ -10,7 +10,7 @@
 <meta name="theme-color" content="#0a0a0c">
 <link rel="manifest" href="manifest.json">
 <title>SHMI Catalog</title>
-<link rel="stylesheet" href="styles.css?v=2026-12-12-ux3">
+<link rel="stylesheet" href="styles.css?v=2026-12-12-ux4">
 <script>
 /* iOS Home Screen app (black-translucent + viewport-fit=cover): on some iOS
    versions the layout viewport is shorter than the screen by the status-bar
@@ -21,8 +21,11 @@
 (function () {
   var standalone = window.navigator.standalone === true ||
     (window.matchMedia && window.matchMedia('(display-mode: standalone)').matches);
-  if (!standalone) return;
-  var maxH = 0;
+  // Touch devices only: a Mac Safari web app (Dock) is also "standalone",
+  // and in full screen its small height difference must not be treated
+  // as the iOS bug. iPhone/iPad report several touch points, Mac reports 0.
+  var touch = (navigator.maxTouchPoints || 0) > 1;
+  if (!standalone || !touch) return;
   function fit() {
     var portrait = window.innerHeight >= window.innerWidth;
     var screenH = portrait ? Math.max(screen.width, screen.height) : Math.min(screen.width, screen.height);
