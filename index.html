@@ -48,15 +48,29 @@
     <div class="search-wrap">
       <input id="search" type="text" placeholder="Search titles, lyrics, themes…" oninput="renderSidebar()">
     </div>
-    <div class="chip-row quick-filters" id="quickFilters">
-      <button class="chip on" data-kind="all" onclick="quickFilter('all','')">All</button>
-      <button class="chip" data-kind="status" data-value="final" onclick="quickFilter('status','final')">Final</button>
-      <button class="chip" data-kind="status" data-value="production" onclick="quickFilter('status','production')">Prod</button>
-      <button class="chip" data-kind="status" data-value="draft" onclick="quickFilter('status','draft')">Draft</button>
-      <button class="chip" data-kind="vocal" data-value="Intimate female" onclick="quickFilter('vocal','Intimate female')">Female</button>
-      <button class="chip" data-kind="vocal" data-value="Male" onclick="quickFilter('vocal','Male')">Male</button>
+    <div id="quickFilters">
+      <div class="filter-group">
+        <span class="filter-group-label">Status</span>
+        <div class="chip-row quick-filters" role="group" aria-label="Status filter">
+          <button class="chip on" data-kind="status" data-value="" onclick="quickFilter('status','')">All</button>
+          <button class="chip" data-kind="status" data-value="final" onclick="quickFilter('status','final')">Final</button>
+          <button class="chip" data-kind="status" data-value="production" onclick="quickFilter('status','production')">Prod</button>
+          <button class="chip" data-kind="status" data-value="draft" onclick="quickFilter('status','draft')">Draft</button>
+        </div>
+      </div>
+      <div class="filter-group">
+        <span class="filter-group-label">Vocal</span>
+        <div class="chip-row quick-filters" role="group" aria-label="Vocal filter">
+          <button class="chip on" data-kind="vocal" data-value="" onclick="quickFilter('vocal','')">All</button>
+          <button class="chip" data-kind="vocal" data-value="Intimate female" onclick="quickFilter('vocal','Intimate female')">Female</button>
+          <button class="chip" data-kind="vocal" data-value="Male" onclick="quickFilter('vocal','Male')">Male</button>
+        </div>
+      </div>
     </div>
-    <div class="chip-row" id="albumFilters"></div>
+    <div class="filter-group">
+      <span class="filter-group-label">Album</span>
+      <div class="chip-row" id="albumFilters" role="group" aria-label="Album filter"></div>
+    </div>
     <div class="song-list" id="songList"></div>
     <div class="sidebar-foot">
       <button class="btn btn-primary" onclick="newSong()">+ New song</button>
@@ -277,6 +291,25 @@ async function compressImage(dataUrl, maxSize=700, quality=0.78) {
 // must not invent their own words for the same three states.
 const STATUS_LABELS = { draft: 'Draft', production: 'In production', final: 'Final' };
 function statusLabel(status) { return STATUS_LABELS[status] || STATUS_LABELS.draft; }
+function vocalShort(v) { if (!v) return ''; return /female/i.test(v) ? 'Female' : /male/i.test(v) ? 'Male' : v; }
+function songSubLine(s) {
+  const st = s.status || 'draft';
+  const parts = [];
+  const v = vocalShort(s.vocal);
+  if (v) parts.push(esc(v));
+  parts.push(`<span class="sub-status-${st}">${esc(statusLabel(st))}</span>`);
+  return parts.join(' \u00b7 ');
+}
+// One track order everywhere: trackNumber first, songs without one at the end.
+function trackOrder(a, b) {
+  return (a.trackNumber ?? 9999) - (b.trackNumber ?? 9999) || (a.createdAt || 0) - (b.createdAt || 0);
+}
+function albumTrackPos(s) {
+  const album = s.album || '';
+  if (!album.trim()) return 0;
+  const tracks = catalog.filter(x => (x.album || '') === album).sort(trackOrder);
+  return tracks.indexOf(s) + 1;
+}
 function statusCapsule(status) {
   const st = status || 'draft';
   return `<span class="status-cap ${st}">${statusLabel(st)}</span>`;
@@ -335,9 +368,12 @@ function renderSidebar() {
     html += labelClickable
       ? `<div class="album-group"><button type="button" class="album-label" data-album="${escAttr(album)}" onclick="showAlbumDetail(this.dataset.album)">${esc(album)}</button>`
       : `<div class="album-group"><div class="album-label">${esc(album)}</div>`;
-    groups[album].forEach(s => {
-      const idx = catalog.indexOf(s) + 1;
-      const num = String(idx).padStart(2, '0');
+    // Album songs in track order, numbered by position (same as the album
+    // page and the song page). Unsorted songs have no track number.
+    const rows = album === 'Unsorted' ? groups[album] : [...groups[album]].sort(trackOrder);
+    rows.forEach(s => {
+      const pos = albumTrackPos(s);
+      const num = pos ? String(pos).padStart(2, '0') : '';
       html += `<div class="song-item-wrap">
         <div class="song-item-actions">
           <button type="button" class="song-item-action" onclick="quickCopyLyrics('${jsAttr(s.id)}')" aria-label="Copy lyrics">${ICON_COPY}</button>
@@ -348,7 +384,7 @@ function renderSidebar() {
           ${songThumb(s)}
           <div class="song-meta">
             <div class="song-title-s">${esc(s.title || 'Untitled')}</div>
-            <div class="song-sub-s">${esc(s.genre || '\u2014')}${s.key ? ' \u00b7 ' + esc(s.key) : ''}${s.bpm ? ' \u00b7 ' + esc(s.bpm) + ' BPM' : ''}</div>
+            <div class="song-sub-s">${songSubLine(s)}</div>
           </div>
         </button>
       </div>`;
@@ -435,7 +471,7 @@ function showHome() {
   const statsHtml = total ? `
     <div class="home-stats">
       <div class="stat-card"><div class="stat-num">${total}</div><div class="stat-label">Songs</div></div>
-      <div class="stat-card"><div class="stat-num">${albums.size}</div><div class="stat-label">Albums</div></div>
+      <div class="stat-card"><div class="stat-num">${albumNames.length}</div><div class="stat-label">Albums</div></div>
       <div class="stat-card"><div class="stat-num">${byStatus.final}</div><div class="stat-label">Final</div></div>
     </div>
     <div class="status-bar-wrap">
@@ -456,7 +492,6 @@ function showHome() {
     <img class="home-logo" src="logo.png" alt="">
     <div class="home-title">SHMI</div>
     <div class="home-sub">Song Catalog</div>
-    <button class="home-new" onclick="newSong()">+ New song</button>
     ${statsHtml}
     ${albumsHtml}
     ${recentHtml}
@@ -759,17 +794,49 @@ function cancelAlbumEdit() {
 
 // ── PERFORMANCE VIEW ───────────────────────────────────────────────
 let perfScale = parseFloat(localStorage.getItem('shmi_perf_scale')) || 1;
-let perfNotesVisible = true;
+// Comments toggle is remembered like the font size.
+let perfNotesVisible = localStorage.getItem('shmi_perf_notes') !== '0';
 let perfSectionObserver = null;
+
+// ── Section vs production cue ──
+// A [tag] is either a song section (shown in the jump bar) or a production
+// cue (Suno/arrangement instruction, shown only when Comments is on).
+// The stored text is never changed; this only decides how a tag is shown.
+const PERF_PART_RE = /\b(intro|verse|pre[- ]?chorus|chorus|post[- ]?chorus|hook|bridge|outro|spoken|interlude|breakdown|instrumental|refrain|drop|solo|break|ending|coda)\b/i;
+const PERF_DELIVERY_RE = /^(whisper(ed)?|full voice|sung|hummed|humming|falsetto|belted?|harmony|harmonies|ad[- ]?libs?)$/i;
+function splitPerfLabel(label) {
+  // "Verse 1 | soft breathy vocal", "Intro — room tone", "Bridge: stripped"
+  const m = String(label).match(/^(.*?)\s*(?:\s\|\s?|\|\s|\s[—–-]\s|:\s*|\s[—–]$)(.*)$/);
+  if (m && m[1].trim()) return { head: m[1].trim(), rest: m[2].trim() };
+  return { head: String(label).replace(/[:\s]+$/, '').trim(), rest: '' };
+}
+function classifyPerfLabel(label, nextLine) {
+  const { head, rest } = splitPerfLabel(label);
+  if (PERF_PART_RE.test(head)) return { isPart: true, head, rest };
+  // Named sections ("Dusk", "Midnight", "The Hour Before Light"): short,
+  // Title Case, and followed by sung lines rather than by another tag.
+  const words = head.split(/\s+/);
+  const titleCase = words.length <= 4 && words.every(w => /^[A-Z0-9]/.test(w) || /^(the|of|a|an|before|after|in|to)$/i.test(w)) && /^[A-Z]/.test(head);
+  const nextIsLyric = !!nextLine && !/^\[/.test(nextLine);
+  if (titleCase && nextIsLyric && !PERF_DELIVERY_RE.test(head)) return { isPart: true, head, rest };
+  return { isPart: false, head, rest };
+}
+function perfDisplayLabel(head) {
+  return head ? head.charAt(0).toUpperCase() + head.slice(1) : head;
+}
 
 function parsePerfSheet(text) {
   const sections = [];
   let cur = null;
-  String(text || '').split('\n').forEach(raw => {
-    const line = raw.trim();
-    if (!line) return;
+  const all = String(text || '').split('\n').map(r => r.trim()).filter(Boolean);
+  all.forEach((line, li) => {
     const m = line.match(/^\[([^\]]+)\]\s*(?:\(([^)]*)\))?$/);
-    if (m) { cur = { label: m[1], hint: m[2] || '', lines: [] }; sections.push(cur); return; }
+    if (m) {
+      const c = classifyPerfLabel(m[1], all[li + 1]);
+      cur = { label: m[1], hint: m[2] || '', lines: [], isPart: c.isPart, head: c.head, rest: c.rest };
+      sections.push(cur);
+      return;
+    }
     if (!cur) { cur = { label: '', hint: '', lines: [] }; sections.push(cur); }
     const idx = line.indexOf('|');
     if (idx >= 0) cur.lines.push({ text: line.slice(0, idx).trim(), note: line.slice(idx + 1).trim() });
@@ -793,7 +860,7 @@ function openPerfView() {
   perfEditEntries = null;
   pushView({ view: 'perf', id: currentId });
   const sheet = (s.perfSheet && s.perfSheet.trim()) ? s.perfSheet : (s.lyrics || '');
-  const sections = parsePerfSheet(sheet);
+  const sections = groupPerfSections(parsePerfSheet(sheet));
   document.documentElement.style.setProperty('--perf-scale', perfScale);
 
   const meta = [s.key ? 'Key: ' + esc(s.key) : '', s.bpm ? 'Tempo: ' + esc(s.bpm) + ' BPM' : '', s.vocal ? esc(s.vocal) : ''].filter(Boolean).join('  |  ');
@@ -802,19 +869,26 @@ function openPerfView() {
   if (!sections.length) {
     body = `<div style="padding: 40px 0;color:var(--text-faint);font-size: var(--t-caption);">No lyrics yet. Add lyrics to the song, or press Edit to write the performance sheet directly.</div>`;
   } else {
-    body = sections.map((sec, i) => `
+    body = sections.map((sec, i) => {
+      const hint = [sec.rest, sec.hint].filter(Boolean).join(' \u00b7 ');
+      return `
       <div class="perf-section" id="perf-sec-${i}">
-        ${sec.label ? `<div class="perf-label-wrap">
-          <span class="perf-label">${esc(sec.label)}</span>${sec.hint ? `<span class="perf-hint">(${esc(sec.hint)})</span>` : ''}
+        ${sec.head ? `<div class="perf-label-wrap">
+          <span class="perf-label">${esc(perfDisplayLabel(sec.head))}</span>${hint ? `<span class="perf-hint">(${esc(hint)})</span>` : ''}
         </div>` : ''}
         <div class="perf-lines">
-          ${sec.lines.map(l => `<div class="perf-line"><div class="perf-lyric">${esc(l.text)}</div>${l.note ? `<div class="perf-note">${esc(l.note)}</div>` : ''}</div>`).join('')}
+          ${sec.items.map(it => it.cue != null
+            ? `<div class="perf-prod">${esc(it.cue)}</div>`
+            : `<div class="perf-line"><div class="perf-lyric">${esc(it.text)}</div>${it.note ? `<div class="perf-note">${esc(it.note)}</div>` : ''}</div>`).join('')}
         </div>
-      </div>`).join('');
+      </div>`;
+    }).join('');
   }
 
-  const jumpBar = sections.length > 1 ? `<div class="perf-jump">
-    ${sections.map((sec, i) => `<button type="button" class="perf-jump-btn" data-jump="${i}" onclick="perfJumpTo(${i})">${esc(sec.label || 'Section ' + (i + 1))}</button>`).join('')}
+  // Jump bar: real song sections only, never production cues.
+  const jumpable = sections.map((sec, i) => ({ sec, i })).filter(x => x.sec.head);
+  const jumpBar = jumpable.length > 1 ? `<div class="perf-jump">
+    ${jumpable.map(({ sec, i }) => `<button type="button" class="perf-jump-btn" data-jump="${i}" onclick="perfJumpTo(${i})">${esc(perfDisplayLabel(sec.head))}</button>`).join('')}
   </div>` : '';
 
   document.getElementById('perfOverlay').innerHTML = `
@@ -842,8 +916,27 @@ function openPerfView() {
   syncMobileChrome();
 }
 
+// Display grouping: production cues are folded into the section they sit in,
+// as italic cue rows between its lines. Saving never uses this structure.
+function groupPerfSections(parsed) {
+  const out = [];
+  let cur = null;
+  parsed.forEach(sec => {
+    if (!sec.label || sec.isPart) {
+      cur = { head: sec.label ? sec.head : '', rest: sec.label ? sec.rest : '', hint: sec.hint, items: [] };
+      out.push(cur);
+    } else {
+      if (!cur) { cur = { head: '', rest: '', hint: '', items: [] }; out.push(cur); }
+      cur.items.push({ cue: sec.label + (sec.hint ? ` (${sec.hint})` : '') });
+    }
+    sec.lines.forEach(l => cur.items.push({ text: l.text, note: l.note }));
+  });
+  return out;
+}
+
 function togglePerfNotes() {
   perfNotesVisible = !perfNotesVisible;
+  localStorage.setItem('shmi_perf_notes', perfNotesVisible ? '1' : '0');
   document.querySelector('.perf-inner')?.classList.toggle('notes-hidden', !perfNotesVisible);
   document.getElementById('perfNotesToggle')?.classList.toggle('on', perfNotesVisible);
 }
@@ -911,7 +1004,7 @@ function buildPerfEntries(sheetText) {
   const entries = [];
   sections.forEach((sec, i) => {
     if (i > 0) entries.push({ type: 'gap' });
-    if (sec.label) entries.push({ type: 'section', label: sec.label, hint: sec.hint });
+    if (sec.label) entries.push({ type: 'section', label: sec.label, hint: sec.hint, isPart: sec.isPart });
     sec.lines.forEach(l => entries.push({ type: 'line', text: l.text, note: l.note }));
   });
   return entries;
@@ -931,8 +1024,8 @@ function editPerfSheet(fromLyrics) {
   const rows = perfEditEntries.map((e, i) => {
     if (e.type === 'gap') return `<div class="perf-edit-gap"></div>`;
     if (e.type === 'section') {
-      return `<div class="perf-edit-row section">
-        <div class="perf-edit-lyric">${esc(e.label.toUpperCase())}</div>
+      return `<div class="perf-edit-row section ${e.isPart ? '' : 'prod'}">
+        <div class="perf-edit-lyric">${esc(e.isPart ? e.label.toUpperCase() : '[' + e.label + ']')}</div>
         <input class="perf-edit-note" type="text" data-idx="${i}" value="${escAttr(e.hint || '')}" placeholder="hint">
       </div>`;
     }
@@ -1048,6 +1141,14 @@ function showDetail() {
     ${s.crossCatalogEcho ? `<div class="section"><div class="section-label">Cross-catalog echo</div><div class="text-block">${esc(s.crossCatalogEcho)}</div></div>` : ''}
     ${lyricsHistoryHtml}`;
 
+  const specItems = [
+    s.bpm ? `<div class="spec"><div class="k">BPM</div><div class="v">${esc(s.bpm)}</div></div>` : '',
+    s.key ? `<div class="spec"><div class="k">Key</div><div class="v">${esc(s.key)}</div></div>` : '',
+    s.duration ? `<div class="spec"><div class="k">Duration</div><div class="v">${esc(s.duration)}</div></div>` : '',
+    s.genre ? `<div class="spec"><div class="k">Genre</div><div class="v" style="font-family:var(--sans);font-size: var(--t-caption);">${esc(s.genre)}</div></div>` : ''
+  ].filter(Boolean);
+  const specsHtml = specItems.length ? `<div class="specs">${specItems.join('')}</div>` : '';
+
   d.innerHTML = `
   <div class="detail-inner song-detail">
     ${s.album
@@ -1055,7 +1156,7 @@ function showDetail() {
       : `<button class="back-btn" onclick="goHome()">&#8249; Home</button>`}
     <div class="detail-head">
       <div>
-        ${s.trackNumber ? `<div class="detail-track-num">Track ${esc(s.trackNumber)}${s.album ? ' \u00b7 ' + esc(s.album) : ''}</div>` : (s.album ? `<div class="detail-track-num">${esc(s.album)}</div>` : '')}
+        ${s.album ? `<div class="detail-track-num">Track ${albumTrackPos(s)} \u00b7 ${esc(s.album)}</div>` : ''}
         <h1 class="detail-title">${esc(s.title || 'Untitled')}</h1>
       </div>
       <div class="detail-actions">
@@ -1072,12 +1173,7 @@ function showDetail() {
     ${s.cover ? `<div class="cover-block"><img class="cover-img" src="${s.cover}" alt="cover"></div>` : ''}
     <div class="song-grid" data-active-tab="lyrics">
       <div class="song-grid-main">
-        <div class="specs">
-          <div class="spec"><div class="k">BPM</div><div class="v">${esc(s.bpm) || '\u2014'}</div></div>
-          <div class="spec"><div class="k">Key</div><div class="v">${esc(s.key) || '\u2014'}</div></div>
-          <div class="spec"><div class="k">Duration</div><div class="v">${esc(s.duration) || '\u2014'}</div></div>
-          <div class="spec"><div class="k">Genre</div><div class="v" style="font-family:var(--sans);font-size: var(--t-caption);">${esc(s.genre) || '\u2014'}</div></div>
-        </div>
+        ${specsHtml}
         <div class="song-mobile-tabs" role="tablist">
           <button type="button" class="song-tab-btn on" data-tab-btn="lyrics" onclick="setSongTab(this,'lyrics')">Lyrics</button>
           <button type="button" class="song-tab-btn" data-tab-btn="production" onclick="setSongTab(this,'production')">Production</button>
@@ -1106,13 +1202,6 @@ function showDetail() {
           ${detailCollapsible('analysis', 'Analysis & chords', analysisBody)}
         </div>
         <div class="song-tab-panel" data-tab="more">
-          <div class="audio-block">
-            <div class="section-label">Audio (MP3)</div>
-            <div class="audio-placeholder">
-              <span>${s.audioName ? esc(s.audioName) : 'MP3 upload \u2014 coming in cloud version.'}</span>
-              <button onclick="mp3Placeholder()">Upload MP3</button>
-            </div>
-          </div>
           ${detailCollapsible('rights', 'Rights & credits', rightsBody)}
           ${hasLinksHistory ? detailCollapsible('links', 'Links & history', linksBody) : ''}
         </div>
@@ -1573,8 +1662,8 @@ function seg(btn, v) {
 // ── SIDEBAR QUICK FILTERS (status + vocal, merged into one chip row) ─
 function quickFilter(kind, value) {
   if (kind === 'all') { filterVocal = ''; filterStatus = ''; }
-  else if (kind === 'status') { filterStatus = (filterStatus === value) ? '' : value; }
-  else if (kind === 'vocal') { filterVocal = (filterVocal === value) ? '' : value; }
+  else if (kind === 'status') { filterStatus = (!value || filterStatus === value) ? '' : value; }
+  else if (kind === 'vocal') { filterVocal = (!value || filterVocal === value) ? '' : value; }
   renderQuickFilters();
   renderSidebar();
 }
@@ -1584,11 +1673,9 @@ function renderQuickFilters() {
   if (!el) return;
   el.querySelectorAll('.chip').forEach(btn => {
     const kind = btn.dataset.kind;
-    const active = kind === 'all'
-      ? (!filterVocal && !filterStatus)
-      : kind === 'status'
-        ? filterStatus === btn.dataset.value
-        : filterVocal === btn.dataset.value;
+    const active = kind === 'status'
+      ? filterStatus === (btn.dataset.value || '')
+      : filterVocal === (btn.dataset.value || '');
     btn.classList.toggle('on', active);
   });
 }

@@ -6,8 +6,8 @@
     --hairline: rgba(201, 168, 106, 0.09);
     --text: #ece8e1;
     --text-read: #d9d4cb;
-    --text-dim: #928b7d;
-    --text-faint: #5f5a50;
+    --text-dim: #a39c8e;
+    --text-faint: #8a8375;
     --gold: #c9a86a;
     --gold-text: var(--gold);
     --gold-soft: #8a744a;
@@ -73,10 +73,10 @@
     --hairline: rgba(120, 100, 60, 0.14);
     --text: #211d16;
     --text-read: #2f2a21;
-    --text-dim: #6f6a5c;
-    --text-faint: #6e6858;
+    --text-dim: #56503f;
+    --text-faint: #625c4d;
     --gold: #96783e;
-    --gold-text: #7e6534;
+    --gold-text: #7a6232;
     --gold-soft: #b0925a;
     --gold-tint: rgba(150, 120, 62, 0.13);
     --gold-glow: rgba(150, 120, 62, 0.18);
@@ -116,7 +116,7 @@
 
   .app {
     display: grid;
-    grid-template-columns: 300px 1fr;
+    grid-template-columns: 300px minmax(0, 1fr);
     height: 100vh;
     height: 100dvh;
   }
@@ -1628,4 +1628,81 @@
       display: flex; align-items: center; justify-content: center;
       cursor: pointer;
     }
+  }
+
+  /* ══ UX REVISION (catalog-ux-fixes) ══════════════════════════════
+     Functional/UX pass, not a redesign: palette, type and layout stay. */
+
+  /* ── Filter groups: Status / Vocal / Album, each with its own label ── */
+  .filter-group { display: flex; align-items: center; gap: var(--s2); padding: 0 var(--s3) var(--s2); min-width: 0; }
+  .filter-group .chip-row { padding: 0; flex: 1; min-width: 0; }
+  .filter-group-label {
+    flex-shrink: 0;
+    width: 44px;
+    font-size: var(--t-micro);
+    font-weight: 600;
+    letter-spacing: 0.1em;
+    text-transform: uppercase;
+    color: var(--text-faint);
+  }
+  .filter-group:last-of-type { padding-bottom: var(--s3); }
+  body.rail .filter-group { display: none; }
+
+  /* ── Song list sub-line: vocal + status, spelled out (not colour only) ── */
+  .song-sub-s .sub-status-final { color: var(--final); }
+  .song-sub-s .sub-status-production { color: var(--gold-text); }
+
+  /* ── Perform: production cues inside a section (not sections) ── */
+  .perf-prod {
+    font-size: var(--t-caption);
+    font-style: italic;
+    line-height: 1.4;
+    color: var(--text-dim);
+    padding-left: var(--s3);
+    border-left: 2px solid var(--gold-soft);
+  }
+  .perf-inner.notes-hidden .perf-prod,
+  .perf-inner.notes-hidden .perf-hint { display: none; }
+  .perf-edit-row.prod .perf-edit-lyric { font-style: italic; color: var(--text-dim); text-transform: none; letter-spacing: 0; }
+
+  /* ── iPad (portrait 810 / landscape 1080): narrower sidebar ── */
+  @media (min-width: 761px) and (max-width: 1100px) {
+    .app { grid-template-columns: clamp(240px, 30vw, 300px) minmax(0, 1fr); }
+  }
+
+  /* ── Phone (iPhone 14 Pro Max 430, 16/18 Pro 402, small 375) ──
+     The grid track used to grow to the sidebar's min-content (554px)
+     and widen the whole page. minmax(0,1fr) + min-width:0 fixes the
+     cause; chip rows scroll sideways inside themselves. */
+  @media (max-width: 760px) {
+    .app { grid-template-columns: minmax(0, 1fr); }
+    .sidebar, .detail { min-width: 0; max-width: 100%; }
+    .filter-group .chip-row,
+    .chip-row {
+      min-width: 0;
+      max-width: 100%;
+      flex-wrap: nowrap;
+      overflow-x: auto;
+      -webkit-overflow-scrolling: touch;
+      scrollbar-width: none;
+      /* hint that the row continues past the right edge */
+      -webkit-mask-image: linear-gradient(to right, #000 calc(100% - 24px), transparent);
+      mask-image: linear-gradient(to right, #000 calc(100% - 24px), transparent);
+      padding-right: var(--s5);
+    }
+    .chip-row::-webkit-scrollbar { display: none; }
+    .chip { flex-shrink: 0; }
+  }
+
+  /* ── Touch screens (iPhone + iPad, any layout): 44pt targets.
+     Mac keeps the compact desktop sizes. ── */
+  @media (pointer: coarse) {
+    .chip { min-height: 44px; padding: var(--s2) 14px; }
+    button.album-label { min-height: 44px; display: flex; align-items: center; }
+    .collapse-btn { width: 44px; height: 44px; top: var(--s4); right: var(--s2); }
+    .perf-btn, .mini-btn, .icon-btn, .btn, .back-btn { min-height: 44px; }
+    .perf-btn { min-width: 44px; }
+    .recent-item { min-height: 44px; }
+    .track-reorder button { width: 36px; height: 26px; font-size: var(--t-caption); }
+    .detail-collapsible-toggle, .song-tab-btn { min-height: 44px; }
   }
