@@ -1035,11 +1035,8 @@ function showDetail() {
     ${s.instruments ? `<div class="section"><div class="section-label">Instruments / Arrangement</div><div class="text-block">${esc(s.instruments)}</div></div>` : ''}
     ${s.production ? `<div class="section"><div class="section-label">Production notes</div><div class="text-block">${esc(s.production)}</div></div>` : ''}
     <div class="section">
-      <div class="analysis-head">
-        <div class="section-label">AI Analysis</div>
-        <button class="ai-btn" onclick="generateAnalysis()">\u2736 Generate analysis</button>
-      </div>
-      ${s.analysis ? `<div class="text-block">${esc(s.analysis)}</div>` : `<div class="text-block" style="color:var(--text-faint);font-style:italic;">No analysis yet. Generate one, or add it by editing the song.</div>`}
+      <div class="section-label">Analysis</div>
+      ${s.analysis ? `<div class="text-block">${esc(s.analysis)}</div>` : `<div class="text-block" style="color:var(--text-faint);font-style:italic;">No analysis yet. Add it by editing the song.</div>`}
     </div>`;
 
   // ── Links & history ──
@@ -1273,7 +1270,7 @@ function showEditForm(s) {
         <div class="field"><label>Vocalist master % (override, blank = album default)</label><input id="f_masterpct" type="number" step="0.1" value="${escAttr(s.vocalistMasterPct)}"></div>
       </div>
       <div class="field"><label>Cross-catalog echo</label><textarea id="f_echo" rows="2" placeholder="This image/phrase also appears in...">${esc(s.crossCatalogEcho)}</textarea></div>
-      <div class="field"><label>AI analysis</label><textarea id="f_analysis" rows="6" placeholder="Analysis of lyrics and music...">${esc(s.analysis)}</textarea></div>
+      <div class="field"><label>Analysis</label><textarea id="f_analysis" rows="6" placeholder="Analysis of lyrics and music...">${esc(s.analysis)}</textarea></div>
       <div class="field">
         <label>Cover photo</label>
         <div class="cover-upload-row">
@@ -1397,9 +1394,6 @@ async function deleteSong() {
     showToast('Song deleted', 'success');
   } catch(e) { showToast('Delete failed \u2014 check connection', 'error'); }
 }
-
-// ── AI ANALYSIS ────────────────────────────────────────────────────
-function generateAnalysis() { showToast('AI analysis coming in the next version', 'success'); }
 
 // ── IMPORT / EXPORT ────────────────────────────────────────────────
 function openImport() { document.getElementById('importModal').classList.add('visible'); }
@@ -1735,7 +1729,6 @@ window.copySuno = copySuno;
 window.copyLyrics = copyLyrics;
 window.printLyrics = printLyrics;
 window.mp3Placeholder = mp3Placeholder;
-window.generateAnalysis = generateAnalysis;
 window.checkPass = checkPass;
 window.signOutNow = signOutNow;
 window.toggleTheme = toggleTheme;
