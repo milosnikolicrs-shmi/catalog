@@ -885,6 +885,7 @@ function openPerfViewFor(id) {
 function openPerfView() {
   const s = catalog.find(x => x.id === currentId);
   if (!s) return;
+  perfStop();
   isEditingPerf = false;
   perfEditEntries = null;
   pushView({ view: 'perf', id: currentId });
@@ -920,8 +921,16 @@ function openPerfView() {
     ${jumpable.map(({ sec, i }) => `<button type="button" class="perf-jump-btn" data-jump="${i}" onclick="perfJumpTo(${i})">${esc(perfDisplayLabel(sec.head))}</button>`).join('')}
   </div>` : '';
 
+  // Autoscroll pill sits above the jump bar (or at the bottom if there is none).
+  const scrollBar = sections.length ? `<div class="perf-scroll ${jumpBar ? 'above-jump' : ''}">
+    <button type="button" id="perfPlayBtn" class="perf-scroll-btn play" onclick="perfTogglePlay()" title="Autoscroll (Space)">${ICON_PLAY}</button>
+    <button type="button" class="perf-scroll-btn" onclick="perfSpeed(-1)" title="Slower">−</button>
+    <span id="perfSpeedVal" class="perf-scroll-val">${perfSpeedLabel()}</span>
+    <button type="button" class="perf-scroll-btn" onclick="perfSpeed(1)" title="Faster">+</button>
+  </div>` : '';
+
   document.getElementById('perfOverlay').innerHTML = `
-  <div class="perf-inner ${perfNotesVisible ? '' : 'notes-hidden'}">
+  <div class="perf-inner ${perfNotesVisible ? '' : 'notes-hidden'} ${sections.length ? 'has-scroll' : ''}">
     <div class="perf-head">
       <div class="perf-title-wrap">
         <div class="perf-title">${esc(s.title || 'Untitled')}</div>
@@ -938,6 +947,7 @@ function openPerfView() {
     </div>
     ${body}
   </div>
+  ${scrollBar}
   ${jumpBar}`;
   document.getElementById('perfOverlay').classList.add('visible');
   document.getElementById('perfOverlay').scrollTop = 0;
@@ -971,7 +981,10 @@ function togglePerfNotes() {
 }
 
 function perfJumpTo(i) {
-  document.getElementById('perf-sec-' + i)?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  // While autoscrolling, jump instantly: a smooth scroll would be cut off
+  // by the next autoscroll frame.
+  const smooth = !(perfScroll.playing || perfScroll.counting);
+  document.getElementById('perf-sec-' + i)?.scrollIntoView({ behavior: smooth ? 'smooth' : 'auto', block: 'start' });
 }
 
 function setupPerfJumpObserver() {
@@ -1016,6 +1029,7 @@ function setupPerfJumpObserver() {
 }
 
 function closePerfView() {
+  perfStop();
   document.getElementById('perfOverlay').classList.remove('visible');
   syncMobileChrome();
 }
@@ -1025,6 +1039,114 @@ function perfFont(dir) {
   localStorage.setItem('shmi_perf_scale', perfScale);
   document.documentElement.style.setProperty('--perf-scale', perfScale);
 }
+
+// ── AUTOSCROLL ──
+// Speed is a multiplier on a base pace that takes the whole sheet from top
+// to bottom in the song's Duration (or 3:30 if the song has none). Stored
+// per song on this device, since the same multiplier then works on phone,
+// iPad and Mac regardless of screen height or font size.
+const PERF_DEFAULT_SEC = 210;
+const perfScroll = { playing: false, counting: false, mult: 1, acc: 0, lastT: 0, raf: 0, countTimer: 0, holdUntil: 0, wake: null };
+const ICON_PLAY = '<svg width="16" height="16" viewBox="0 0 16 16" fill="currentColor" xmlns="http://www.w3.org/2000/svg"><path d="M4.5 2.8v10.4c0 .6.7 1 1.2.6l8-5.2c.5-.3.5-1 0-1.3l-8-5.2c-.5-.3-1.2 0-1.2.7Z"/></svg>';
+const ICON_PAUSE = '<svg width="16" height="16" viewBox="0 0 16 16" fill="currentColor" xmlns="http://www.w3.org/2000/svg"><rect x="3.5" y="2.5" width="3.2" height="11" rx="1"/><rect x="9.3" y="2.5" width="3.2" height="11" rx="1"/></svg>';
+
+function perfSpeedKey() { return 'shmi_perf_speed_' + currentId; }
+function perfLoadSpeed() {
+  const v = parseFloat(localStorage.getItem(perfSpeedKey()));
+  perfScroll.mult = (v >= 0.3 && v <= 3) ? v : 1;
+}
+function perfSpeedLabel() { perfLoadSpeed(); return perfScroll.mult.toFixed(2).replace(/0$/, '') + '×'; }
+function perfBaseSec() {
+  const s = catalog.find(x => x.id === currentId);
+  const d = s ? parseDurationToSec(s.duration) : null;
+  return (d && d > 20) ? d : PERF_DEFAULT_SEC;
+}
+
+function perfSpeed(dir) {
+  perfScroll.mult = Math.round(Math.min(3, Math.max(0.3, perfScroll.mult + dir * 0.05)) * 100) / 100;
+  localStorage.setItem(perfSpeedKey(), perfScroll.mult);
+  const el = document.getElementById('perfSpeedVal');
+  if (el) el.textContent = perfScroll.mult.toFixed(2).replace(/0$/, '') + '×';
+}
+
+function perfSetPlayBtn(content, on) {
+  const b = document.getElementById('perfPlayBtn');
+  if (!b) return;
+  b.innerHTML = content;
+  b.classList.toggle('on', !!on);
+}
+
+function perfTogglePlay() {
+  if (perfScroll.playing || perfScroll.counting) { perfStop(); return; }
+  const root = document.getElementById('perfOverlay');
+  if (root.scrollTop >= root.scrollHeight - root.clientHeight - 2) root.scrollTop = 0; // at the end: start over
+  // 3-2-1 so there's time to put the phone down / get to the mic.
+  perfScroll.counting = true;
+  let n = 3;
+  perfSetPlayBtn(`<span class="perf-count">${n}</span>`, true);
+  perfScroll.countTimer = setInterval(() => {
+    n--;
+    if (n > 0) { perfSetPlayBtn(`<span class="perf-count">${n}</span>`, true); return; }
+    clearInterval(perfScroll.countTimer);
+    perfScroll.counting = false;
+    perfStart();
+  }, 1000);
+}
+
+function perfStart() {
+  const root = document.getElementById('perfOverlay');
+  perfScroll.playing = true;
+  perfScroll.acc = root.scrollTop;
+  perfScroll.lastT = 0;
+  perfSetPlayBtn(ICON_PAUSE, true);
+  // Keep the screen awake while it scrolls (where the browser allows it).
+  try { navigator.wakeLock?.request('screen').then(l => { perfScroll.wake = l; }).catch(() => {}); } catch (e) {}
+  perfScroll.raf = requestAnimationFrame(perfTick);
+}
+
+function perfTick(t) {
+  if (!perfScroll.playing) return;
+  const root = document.getElementById('perfOverlay');
+  const dt = perfScroll.lastT ? Math.min(0.1, (t - perfScroll.lastT) / 1000) : 0;
+  perfScroll.lastT = t;
+  const max = root.scrollHeight - root.clientHeight;
+  if (max <= 0) { perfStop(); return; }
+  // A finger drag, wheel or jump moved the page: carry on from there.
+  if (Math.abs(root.scrollTop - perfScroll.acc) > 2) perfScroll.acc = root.scrollTop;
+  if (performance.now() >= perfScroll.holdUntil) {
+    perfScroll.acc = Math.min(max, perfScroll.acc + (max / perfBaseSec()) * perfScroll.mult * dt);
+    root.scrollTop = perfScroll.acc;
+    if (perfScroll.acc >= max - 0.5) { perfStop(); return; }
+  }
+  perfScroll.raf = requestAnimationFrame(perfTick);
+}
+
+function perfStop() {
+  clearInterval(perfScroll.countTimer);
+  cancelAnimationFrame(perfScroll.raf);
+  perfScroll.playing = false;
+  perfScroll.counting = false;
+  try { perfScroll.wake?.release(); } catch (e) {}
+  perfScroll.wake = null;
+  perfSetPlayBtn(ICON_PLAY, false);
+}
+
+// While scrolling: a tap on the lyrics pauses; a finger or wheel on the page
+// takes over for a moment instead of fighting the autoscroll.
+(function wirePerfScrollInput() {
+  const root = document.getElementById('perfOverlay');
+  const hold = ms => { perfScroll.holdUntil = performance.now() + ms; };
+  root.addEventListener('touchstart', () => hold(60000), { passive: true });
+  root.addEventListener('touchend', () => hold(700), { passive: true });
+  root.addEventListener('wheel', () => hold(500), { passive: true });
+  root.addEventListener('click', e => {
+    if (!perfScroll.playing && !perfScroll.counting) return;
+    // isConnected: the play button swaps its own icon on click, so the
+    // clicked SVG can already be detached by the time this runs.
+    if (!e.target.isConnected || e.target.closest('button, a, input, .perf-scroll, .perf-jump')) return;
+    perfStop();
+  });
+})();
 
 let perfEditEntries = null;
 
@@ -1043,6 +1165,7 @@ function editPerfSheet(fromLyrics) {
   const s = catalog.find(x => x.id === currentId);
   if (!s) return;
   const sheet = fromLyrics ? (s.lyrics || '') : ((s.perfSheet && s.perfSheet.trim()) ? s.perfSheet : (s.lyrics || ''));
+  perfStop();
   // Same protection the song and album editors get: unsaved notes must not
   // be wiped by a back gesture or an incoming Firestore snapshot.
   isEditingPerf = true;
@@ -1645,6 +1768,9 @@ document.addEventListener('keydown', e => {
     if (perfIsOpen()) { goBack(); return; }
     if (document.getElementById('mobileMoreMenu').classList.contains('visible')) { closeMobileMore(); return; }
   }
+  if (e.code === 'Space' && perfIsOpen() && !isEditingPerf && !e.target.closest('input, textarea, [contenteditable]') && document.getElementById('perfPlayBtn')) {
+    e.preventDefault(); perfTogglePlay(); return;
+  }
   if ((e.metaKey||e.ctrlKey) && e.key==='s' && isEditing) { e.preventDefault(); saveSong(); }
   if ((e.metaKey||e.ctrlKey) && e.key==='n' && !isEditing) { e.preventDefault(); newSong(); }
 });
@@ -1880,6 +2006,8 @@ window.closePerfView = closePerfView;
 window.perfFont = perfFont;
 window.togglePerfNotes = togglePerfNotes;
 window.perfJumpTo = perfJumpTo;
+window.perfTogglePlay = perfTogglePlay;
+window.perfSpeed = perfSpeed;
 window.editPerfSheet = editPerfSheet;
 window.savePerfSheet = savePerfSheet;
 window.loadPerfFromLyrics = loadPerfFromLyrics;
