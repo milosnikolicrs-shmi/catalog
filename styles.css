@@ -1729,3 +1729,12 @@
   body.light .quick-filters .chip.on,
   body.light .perf-btn.on,
   body.light .perf-jump-btn.on { background: var(--gold-text); color: var(--bg); }
+
+  /* Phone: the header + search + three filter rows took ~40% of the screen
+     and stayed fixed while only the list scrolled. Now the whole list
+     screen scrolls as one, so the filters move out of the way. */
+  @media (max-width: 760px) {
+    .sidebar { overflow-y: auto; -webkit-overflow-scrolling: touch; overscroll-behavior: contain; }
+    .sidebar .song-list { flex: none; overflow: visible; min-height: auto; }
+    .filter-group-label { width: 58px; }
+  }

@@ -10,7 +10,7 @@
 <meta name="theme-color" content="#0a0a0c">
 <link rel="manifest" href="manifest.json">
 <title>SHMI Catalog</title>
-<link rel="stylesheet" href="styles.css?v=2026-12-12-ux">
+<link rel="stylesheet" href="styles.css?v=2026-12-12-ux2">
 </head>
 <body>
 <!-- PASSWORD GATE -->
@@ -1723,7 +1723,11 @@ function renderMobileBar() {
 
 function focusMobileSearch() {
   const el = document.getElementById('search');
-  if (el) el.focus();
+  if (!el) return;
+  // The list screen scrolls as a whole on phones, so bring search back first.
+  const sb = document.querySelector('.sidebar');
+  if (sb) sb.scrollTo({ top: 0, behavior: 'smooth' });
+  el.focus({ preventScroll: true });
 }
 
 function openMobileMore() {
