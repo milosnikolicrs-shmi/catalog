@@ -10,7 +10,33 @@
 <meta name="theme-color" content="#0a0a0c">
 <link rel="manifest" href="manifest.json">
 <title>SHMI Catalog</title>
-<link rel="stylesheet" href="styles.css?v=2026-12-12-ux2">
+<link rel="stylesheet" href="styles.css?v=2026-12-12-ux3">
+<script>
+/* iOS Home Screen app (black-translucent + viewport-fit=cover): on some iOS
+   versions the layout viewport is shorter than the screen by the status-bar
+   height while content still starts at the very top, so 100dvh layouts and
+   bottom-fixed bars end ~60pt too high and leave an empty band at the bottom.
+   Measure the missing height and hand it to CSS as --ios-gap. Only applies
+   to the installed app; Safari tabs and desktop get 0. */
+(function () {
+  var standalone = window.navigator.standalone === true ||
+    (window.matchMedia && window.matchMedia('(display-mode: standalone)').matches);
+  if (!standalone) return;
+  var maxH = 0;
+  function fit() {
+    var portrait = window.innerHeight >= window.innerWidth;
+    var screenH = portrait ? Math.max(screen.width, screen.height) : Math.min(screen.width, screen.height);
+    var gap = Math.round(screenH - window.innerHeight);
+    if (!(gap > 8 && gap < 120)) gap = 0;   // anything else is not this bug
+    document.documentElement.style.setProperty('--ios-gap', gap + 'px');
+  }
+  fit();
+  window.addEventListener('resize', fit);
+  window.addEventListener('orientationchange', function () { setTimeout(fit, 250); });
+  document.addEventListener('visibilitychange', function () { if (!document.hidden) fit(); });
+  window.addEventListener('focusout', function () { setTimeout(fit, 300); });
+})();
+</script>
 </head>
 <body>
 <!-- PASSWORD GATE -->

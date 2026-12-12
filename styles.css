@@ -1738,3 +1738,14 @@
     .sidebar .song-list { flex: none; overflow: visible; min-height: auto; }
     .filter-group-label { width: 58px; }
   }
+
+  /* ── iOS Home Screen app: fill the band the status-bar bug leaves at the
+     bottom. --ios-gap is measured in index.html (0 everywhere else). ── */
+  .app { height: calc(100dvh + var(--ios-gap, 0px)); }
+  .modal-overlay, .perf-overlay, .gate { bottom: calc(-1 * var(--ios-gap, 0px)); }
+  .perf-jump { bottom: calc(env(safe-area-inset-bottom) - var(--ios-gap, 0px)); }
+  .toast { bottom: calc(26px + env(safe-area-inset-bottom) - var(--ios-gap, 0px)); }
+  @media (max-width: 760px) {
+    .mobile-bar { bottom: calc(env(safe-area-inset-bottom) - var(--ios-gap, 0px)); }
+    .mobile-bar-fade { bottom: calc(-1 * var(--ios-gap, 0px)); }
+  }
