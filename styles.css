@@ -123,7 +123,7 @@
 
   button { font-family: var(--sans); }
   .btn:active, .icon-btn:active, .mini-btn:active, .home-new:active,
-  .ai-btn:active, .gate-btn:active, .copy-btn:active, .seg button:active,
+  .gate-btn:active, .copy-btn:active, .seg button:active,
   .song-item:active, .recent-item:active, .stream-link:active, .back-btn:active,
   .perf-btn:active, .chip:active, .track-row:active,
   .mobile-bar-icon:active, .song-item-action:active { transform: scale(0.965); }
@@ -761,28 +761,6 @@
   }
   .copy-btn:hover { color: var(--text); }
   .copy-btn.copied { color: var(--ok); }
-
-  .analysis-head {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    margin-bottom: var(--s3);
-    gap: var(--s3);
-  }
-  .analysis-head .section-label { margin-bottom: 0; flex: 1; }
-  .ai-btn {
-    background: linear-gradient(155deg, var(--gold), var(--gold-soft));
-    border: none;
-    color: #1a150b;
-    border-radius: var(--r-md);
-    padding: var(--s2) var(--s4);
-    font-size: var(--t-caption);
-    font-weight: 600;
-    cursor: pointer;
-    white-space: nowrap;
-    transition: filter 0.13s, transform 0.12s;
-  }
-  .ai-btn:hover { filter: brightness(1.08); }
 
   /* ── STREAMING LINKS ─────────────────────────── */
   .stream-links { display: flex; gap: var(--s2); flex-wrap: wrap; margin-bottom: var(--s6); }
@@ -1484,9 +1462,6 @@
     .cover-img { max-width: none; }
     .suno-block { padding-right: var(--s4); padding-top: var(--s7); }
 
-    .analysis-head { flex-direction: column; align-items: stretch; }
-    .ai-btn { min-height: 44px; }
-
     .home { padding: calc(var(--s5) + env(safe-area-inset-top)) var(--s4) var(--clearance); }
     .home-logo { width: 66px; height: 66px; }
     .home-title { font-size: var(--t-h3); }
@@ -1526,7 +1501,7 @@
 
     /* Touch targets under 44px: some elements already had a mobile
        override (.song-item, .detail-actions .icon-btn, .lyric-actions
-       .mini-btn, .ai-btn) -- these are the ones that didn't. */
+       .mini-btn) -- these are the ones that didn't. */
     .seg button, .field .seg button, .btn, .stream-link, .mini-btn,
     .audio-placeholder button, .perf-btn { min-height: 44px; }
 
