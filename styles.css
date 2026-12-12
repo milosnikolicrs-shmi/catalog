@@ -1724,3 +1724,8 @@
     .track-reorder button { width: 36px; height: 26px; font-size: var(--t-caption); }
     .detail-collapsible-toggle, .song-tab-btn { min-height: 44px; }
   }
+
+  /* Light mode: active gold pills use the deeper gold so their text reaches 4.5:1. */
+  body.light .quick-filters .chip.on,
+  body.light .perf-btn.on,
+  body.light .perf-jump-btn.on { background: var(--gold-text); color: var(--bg); }
