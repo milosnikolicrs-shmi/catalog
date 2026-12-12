@@ -1647,6 +1647,12 @@
   }
   .filter-group:last-of-type { padding-bottom: var(--s3); }
   body.rail .filter-group { display: none; }
+  /* Sidebar layout (iPad + Mac): the narrow sidebar has no room for an
+     inline label, so it sits above its row. Phone keeps it inline. */
+  @media (min-width: 761px) {
+    .filter-group { flex-direction: column; align-items: stretch; gap: var(--s1); }
+    .filter-group-label { width: auto; padding-left: var(--s1); }
+  }
 
   /* ── Song list sub-line: vocal + status, spelled out (not colour only) ── */
   .song-sub-s .sub-status-final { color: var(--final); }
@@ -1668,6 +1674,7 @@
   /* ── iPad (portrait 810 / landscape 1080): narrower sidebar ── */
   @media (min-width: 761px) and (max-width: 1100px) {
     .app { grid-template-columns: clamp(240px, 30vw, 300px) minmax(0, 1fr); }
+    .sidebar-foot .btn { white-space: nowrap; font-size: var(--t-caption); padding-left: var(--s2); padding-right: var(--s2); }
   }
 
   /* ── Phone (iPhone 14 Pro Max 430, 16/18 Pro 402, small 375) ──
@@ -1697,7 +1704,18 @@
   /* ── Touch screens (iPhone + iPad, any layout): 44pt targets.
      Mac keeps the compact desktop sizes. ── */
   @media (pointer: coarse) {
-    .chip { min-height: 44px; padding: var(--s2) 14px; }
+    /* Rows scroll sideways on touch instead of wrapping into tall stacks. */
+    .chip-row {
+      flex-wrap: nowrap;
+      overflow-x: auto;
+      -webkit-overflow-scrolling: touch;
+      scrollbar-width: none;
+      -webkit-mask-image: linear-gradient(to right, #000 calc(100% - 24px), transparent);
+      mask-image: linear-gradient(to right, #000 calc(100% - 24px), transparent);
+      padding-right: var(--s5);
+    }
+    .chip-row::-webkit-scrollbar { display: none; }
+    .chip { flex-shrink: 0; min-height: 44px; padding: var(--s2) 14px; }
     button.album-label { min-height: 44px; display: flex; align-items: center; }
     .collapse-btn { width: 44px; height: 44px; top: var(--s4); right: var(--s2); }
     .perf-btn, .mini-btn, .icon-btn, .btn, .back-btn { min-height: 44px; }
