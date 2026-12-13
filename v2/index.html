@@ -1,0 +1,2330 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<link rel="apple-touch-icon" href="../apple-touch-icon.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="SHMI">
+<meta name="theme-color" content="#0a0a0c">
+<link rel="manifest" href="../manifest.json">
+<title>SHMI Catalog v2</title>
+<link rel="stylesheet" href="styles.css?v=2026-12-12-ux4">
+<script>
+/* iOS Home Screen app (black-translucent + viewport-fit=cover): on some iOS
+   versions the layout viewport is shorter than the screen by the status-bar
+   height while content still starts at the very top, so 100dvh layouts and
+   bottom-fixed bars end ~60pt too high and leave an empty band at the bottom.
+   Measure the missing height and hand it to CSS as --ios-gap. Only applies
+   to the installed app; Safari tabs and desktop get 0. */
+(function () {
+  var standalone = window.navigator.standalone === true ||
+    (window.matchMedia && window.matchMedia('(display-mode: standalone)').matches);
+  // Touch devices only: a Mac Safari web app (Dock) is also "standalone",
+  // and in full screen its small height difference must not be treated
+  // as the iOS bug. iPhone/iPad report several touch points, Mac reports 0.
+  var touch = (navigator.maxTouchPoints || 0) > 1;
+  if (!standalone || !touch) return;
+  function fit() {
+    var portrait = window.innerHeight >= window.innerWidth;
+    var screenH = portrait ? Math.max(screen.width, screen.height) : Math.min(screen.width, screen.height);
+    var gap = Math.round(screenH - window.innerHeight);
+    if (!(gap > 8 && gap < 120)) gap = 0;   // anything else is not this bug
+    document.documentElement.style.setProperty('--ios-gap', gap + 'px');
+  }
+  fit();
+  window.addEventListener('resize', fit);
+  window.addEventListener('orientationchange', function () { setTimeout(fit, 250); });
+  document.addEventListener('visibilitychange', function () { if (!document.hidden) fit(); });
+  window.addEventListener('focusout', function () { setTimeout(fit, 300); });
+})();
+</script>
+</head>
+<body>
+<!-- PASSWORD GATE -->
+<div class="gate visible" id="gate">
+  <div class="gate-box">
+    <img class="gate-logo" src="../logo.png" alt="SHMI">
+    <div class="gate-title">SHMI Catalog</div>
+    <input class="gate-input" id="gateEmail" type="email" placeholder="Email" autocomplete="email" onkeydown="if(event.key==='Enter')checkPass()">
+    <input class="gate-input" id="gateInput" type="password" placeholder="Password" onkeydown="if(event.key==='Enter')checkPass()">
+    <button class="gate-btn" onclick="checkPass()">Enter</button>
+    <div class="gate-error" id="gateError"></div>
+  </div>
+</div>
+
+<div class="mobile-bar" id="mobileBar"></div>
+<div class="mobile-bar-fade" aria-hidden="true"></div>
+
+<div class="modal-overlay" id="mobileMoreMenu" onclick="if(event.target===this)closeMobileMore()">
+  <div class="modal" id="mobileMoreMenuBody"></div>
+</div>
+
+<div class="app">
+  <!-- SIDEBAR -->
+  <aside class="sidebar">
+    <div class="brand">
+      <div style="display:flex;align-items:center;gap: var(--s3);">
+        <img src="../logo.png" alt="SHMI" style="width:42px;height:42px;object-fit:contain;border-radius: var(--r-sm);">
+        <div>
+          <h1>SHMI</h1>
+          <div class="sub">Song Catalog</div>
+        </div>
+      </div>
+      <button class="collapse-btn" id="collapseBtn" onclick="toggleRail()" aria-label="Collapse sidebar" title="Collapse sidebar">&#9664;</button>
+    </div>
+    <div class="search-wrap">
+      <input id="search" type="text" placeholder="Search titles, lyrics, themes…" oninput="renderSidebar()">
+    </div>
+    <div id="quickFilters">
+      <div class="filter-group">
+        <span class="filter-group-label">Status</span>
+        <div class="chip-row quick-filters" role="group" aria-label="Status filter">
+          <button class="chip on" data-kind="status" data-value="" onclick="quickFilter('status','')">All</button>
+          <button class="chip" data-kind="status" data-value="final" onclick="quickFilter('status','final')">Final</button>
+          <button class="chip" data-kind="status" data-value="production" onclick="quickFilter('status','production')">Prod</button>
+          <button class="chip" data-kind="status" data-value="draft" onclick="quickFilter('status','draft')">Draft</button>
+        </div>
+      </div>
+      <div class="filter-group">
+        <span class="filter-group-label">Vocal</span>
+        <div class="chip-row quick-filters" role="group" aria-label="Vocal filter">
+          <button class="chip on" data-kind="vocal" data-value="" onclick="quickFilter('vocal','')">All</button>
+          <button class="chip" data-kind="vocal" data-value="Intimate female" onclick="quickFilter('vocal','Intimate female')">Female</button>
+          <button class="chip" data-kind="vocal" data-value="Male" onclick="quickFilter('vocal','Male')">Male</button>
+        </div>
+      </div>
+    </div>
+    <div class="filter-group">
+      <span class="filter-group-label">Album</span>
+      <div class="chip-row quick-filters" id="albumFilters" role="group" aria-label="Album filter"></div>
+    </div>
+    <div class="song-list" id="songList"></div>
+    <div class="sidebar-foot">
+      <button class="btn btn-primary" onclick="newSong()">+ New song</button>
+      <button class="btn" onclick="openImport()">Import</button>
+      <button class="btn" onclick="openExport()">Export</button>
+    </div>
+    <div class="sidebar-foot theme-foot">
+      <button class="btn theme-btn" onclick="toggleTheme()"><span id="themeIcon"><svg width="18" height="18" viewBox="0 0 18 18" fill="none" xmlns="http://www.w3.org/2000/svg"><path d="M15 10.5A6.5 6.5 0 1 1 7.5 3a5 5 0 0 0 7.5 7.5Z" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg></span> <span id="themeLabel">Light mode</span></button>
+      <button class="btn" onclick="signOutNow()" title="Sign out"><span>Sign out</span></button>
+    </div>
+  </aside>
+
+  <!-- DETAIL -->
+  <main class="detail" id="detail"></main>
+</div>
+
+<!-- IMPORT MODAL -->
+<div class="modal-overlay" id="importModal" onclick="if(event.target===this)closeImport()">
+  <div class="modal">
+    <h2>Import catalog</h2>
+    <p>Paste a single song, a list of songs, or a full catalog backup. New songs are added to your catalog and songs matching an existing ID are updated &mdash; nothing existing is ever deleted. Songs without an album go to Unsorted.</p>
+    <textarea id="importText" placeholder='[ { "title": "…", "lyrics": "…" } ]'></textarea>
+    <div class="modal-foot">
+      <button class="btn" onclick="closeImport()">Cancel</button>
+      <button class="btn btn-primary" onclick="doImport()">Import</button>
+    </div>
+  </div>
+</div>
+
+<!-- EXPORT MODAL -->
+<div class="modal-overlay" id="exportModal" onclick="if(event.target===this)closeExport()">
+  <div class="modal">
+    <h2>Export catalog</h2>
+    <p>Copy this JSON as a backup, or to move your catalog elsewhere.</p>
+    <textarea id="exportText" readonly></textarea>
+    <div class="modal-foot">
+      <button class="btn" onclick="closeExport()">Close</button>
+      <button class="btn btn-primary" onclick="copyExport()">Copy JSON</button>
+    </div>
+  </div>
+</div>
+
+<!-- PERFORMANCE VIEW -->
+<div class="perf-overlay" id="perfOverlay"></div>
+
+<div class="toast" id="toast"></div>
+
+<script type="module">
+import { initializeApp } from 'https://www.gstatic.com/firebasejs/12.15.0/firebase-app.js';
+import { initializeFirestore, persistentLocalCache, persistentMultipleTabManager, collection, doc, setDoc, deleteDoc, onSnapshot } from 'https://www.gstatic.com/firebasejs/12.15.0/firebase-firestore.js';
+import { getAuth, signInWithEmailAndPassword, signOut, onAuthStateChanged } from 'https://www.gstatic.com/firebasejs/12.15.0/firebase-auth.js';
+
+// ── FIREBASE ───────────────────────────────────────────────────────
+const firebaseConfig = {
+  apiKey: "AIzaSyApz6KfCYH5kgwxyWALr39hdM1vP3kRnSo",
+  authDomain: "shmi-catalog.firebaseapp.com",
+  projectId: "shmi-catalog",
+  storageBucket: "shmi-catalog.firebasestorage.app",
+  messagingSenderId: "917724312242",
+  appId: "1:917724312242:web:901746a171156b49bb4fab"
+};
+const app = initializeApp(firebaseConfig);
+// IndexedDB cache: on reopen the listeners resume from the local copy and
+// only changed songs come over the network, instead of every song (and
+// every embedded cover) on each launch. Multi-tab so a second open tab
+// doesn't fail to acquire the cache.
+const db = initializeFirestore(app, {
+  localCache: persistentLocalCache({ tabManager: persistentMultipleTabManager() })
+});
+const auth = getAuth(app);
+
+// ── STATE ──────────────────────────────────────────────────────────
+let catalog = [];
+let albumsData = [];
+let currentId = null;
+let currentAlbumName = null;
+let filterAlbum = '';
+let filterVocal = '';
+let filterStatus = '';
+let isEditing = false;
+let editBuffer = null;
+let albumEditBuffer = null;
+let isEditingAlbum = false;
+let isEditingPerf = false;
+// Open/closed state of the detail view's collapsible sections. Shared across
+// every song for the life of this session -- not saved per-song.
+let detailSectionsOpen = { rights: false, analysis: false, links: false };
+
+// Single guard for every "you have unsaved work" exit path. Returns false
+// when the user chooses to stay; clears all edit state when they discard.
+function confirmDiscard() {
+  if (!isEditing && !isEditingAlbum && !isEditingPerf) return true;
+  if (!confirm('Discard unsaved changes?')) return false;
+  isEditing = false; editBuffer = null; pendingCover = null;
+  isEditingAlbum = false; albumEditBuffer = null; pendingAlbumCover = null;
+  isEditingPerf = false; perfEditEntries = null;
+  return true;
+}
+
+// ── FIRESTORE SYNC ─────────────────────────────────────────────────
+// Kept so the listeners can be detached on sign-out and cleanly
+// re-attached if a different user signs back in.
+let unsubSongs = null, unsubAlbums = null;
+let fsStarted = false;
+
+// ── ICONS (inline SVG, outline style: stroke=currentColor so buttons'
+// existing color/hover CSS controls them, no emoji font substitution) ──
+const ICON_SEARCH = '<svg width="18" height="18" viewBox="0 0 18 18" fill="none" xmlns="http://www.w3.org/2000/svg"><circle cx="8" cy="8" r="6" stroke="currentColor" stroke-width="1.6"/><path d="M12.5 12.5L16 16" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>';
+const ICON_COPY = '<svg width="18" height="18" viewBox="0 0 18 18" fill="none" xmlns="http://www.w3.org/2000/svg"><rect x="4.5" y="4" width="9" height="11" rx="1.5" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/><path d="M7 4V3.2C7 2.5 7.6 2 8.3 2h1.4c.7 0 1.3.5 1.3 1.2V4" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+const ICON_SUN = '<svg width="18" height="18" viewBox="0 0 18 18" fill="none" xmlns="http://www.w3.org/2000/svg"><circle cx="9" cy="9" r="3.5" stroke="currentColor" stroke-width="1.6"/><g stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><path d="M9 1.5v2"/><path d="M9 14.5v2"/><path d="M1.5 9h2"/><path d="M14.5 9h2"/><path d="M3.8 3.8l1.4 1.4"/><path d="M12.8 12.8l1.4 1.4"/><path d="M3.8 14.2l1.4-1.4"/><path d="M12.8 5.2l1.4-1.4"/></g></svg>';
+const ICON_MOON = '<svg width="18" height="18" viewBox="0 0 18 18" fill="none" xmlns="http://www.w3.org/2000/svg"><path d="M15 10.5A6.5 6.5 0 1 1 7.5 3a5 5 0 0 0 7.5 7.5Z" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+
+function stopFirestore() {
+  if (unsubSongs) { unsubSongs(); unsubSongs = null; }
+  if (unsubAlbums) { unsubAlbums(); unsubAlbums = null; }
+  fsStarted = false;
+}
+
+function initFirestore() {
+  const songsCol = collection(db, 'songs');
+  unsubSongs = onSnapshot(songsCol, (snapshot) => {
+    catalog = [];
+    snapshot.forEach(d => catalog.push({ id: d.id, ...d.data() }));
+    catalog.sort((a, b) => (a.createdAt || 0) - (b.createdAt || 0));
+    renderSidebar();
+    if (!isEditing && !isEditingAlbum && !isEditingPerf) {
+      if (currentAlbumName) {
+        showAlbumDetail(currentAlbumName);
+      } else if (currentId) {
+        const still = catalog.find(x => x.id === currentId);
+        if (still) showDetail();
+        else { currentId = catalog.length ? catalog[0].id : null; if (currentId) showDetail(); else showHome(); }
+      } else {
+        showHome();
+      }
+    }
+  }, (err) => { showToast('Songs sync error: ' + (err.code || err.message), 'error'); });
+
+  const albumsCol = collection(db, 'albums');
+  unsubAlbums = onSnapshot(albumsCol, (snapshot) => {
+    albumsData = [];
+    snapshot.forEach(d => albumsData.push({ id: d.id, ...d.data() }));
+    if (!isEditing && !isEditingAlbum && !isEditingPerf && currentAlbumName) showAlbumDetail(currentAlbumName);
+  }, (err) => { showToast('Albums sync error: ' + (err.code || err.message), 'error'); });
+}
+
+async function writeToFirestore(id, data) { await setDoc(doc(db, 'songs', id), data); }
+async function removeFromFirestore(id) { await deleteDoc(doc(db, 'songs', id)); }
+function albumSlug(name) { return String(name || '').trim().toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '') || 'unsorted'; }
+async function writeAlbumToFirestore(name, data) { await setDoc(doc(db, 'albums', albumSlug(name)), data); }
+function getAlbumMeta(name) { return albumsData.find(a => a.name === name) || null; }
+
+function uid() { return 's_' + Date.now() + '_' + Math.random().toString(36).slice(2,7); }
+
+function normalizeHttpsUrl(value, label) {
+  let raw = String(value || '').trim();
+  if (!raw) return '';
+  // A pasted "open.spotify.com/..." is a URL the user meant as https —
+  // upgrade it rather than rejecting it. Anything that names another
+  // protocol explicitly still has to be https.
+  if (!/^[a-z][a-z0-9+.-]*:/i.test(raw)) raw = 'https://' + raw;
+  try {
+    const url = new URL(raw);
+    if (url.protocol !== 'https:') throw new Error();
+    return url.href;
+  } catch (_) {
+    throw new Error(`${label} must be a valid HTTPS URL.`);
+  }
+}
+
+function safeExternalUrl(value) {
+  try { return normalizeHttpsUrl(value, 'Link'); }
+  catch (_) { return ''; }
+}
+
+// ── DUPLICATE DETECTION ────────────────────────────────────────────
+function normLyrics(t) {
+  return String(t || '').toLowerCase().replace(/\[[^\]]*\]/g, '').replace(/[^a-z0-9]/g, '');
+}
+const LYRICS_HISTORY_MAX = 20;
+// Covers above this compress on import; already-compressed ones are left
+// alone so repeated export/import cycles don't degrade them.
+const COVER_RECOMPRESS_OVER = 200000;
+// The list thumbnail is ~34px; loading the full 700px cover for it was most
+// of the per-launch download.
+const COVER_THUMB_SIZE = 96;
+
+function findDuplicate(lyrics, excludeId) {
+  const n = normLyrics(lyrics);
+  if (!n || n.length < 40) return null;
+  return catalog.find(s => s.id !== excludeId && normLyrics(s.lyrics) === n) || null;
+}
+
+// ── COVER COMPRESSION ─────────────────────────────────────────────
+async function compressImage(dataUrl, maxSize=700, quality=0.78) {
+  return new Promise(resolve => {
+    const img = new Image();
+    img.onload = () => {
+      let w = img.width, h = img.height;
+      if (w > maxSize || h > maxSize) {
+        if (w > h) { h = Math.round(h * maxSize / w); w = maxSize; }
+        else { w = Math.round(w * maxSize / h); h = maxSize; }
+      }
+      const c = document.createElement('canvas');
+      c.width = w; c.height = h;
+      c.getContext('2d').drawImage(img, 0, 0, w, h);
+      resolve(c.toDataURL('image/jpeg', quality));
+    };
+    // Without this a broken image left the promise pending forever and the
+    // save hung on "Saving…". Fall back to the original data instead.
+    img.onerror = () => resolve(dataUrl);
+    img.src = dataUrl;
+  });
+}
+
+// ── SIDEBAR ────────────────────────────────────────────────────────
+// One source of truth — the sidebar, the detail badge and the home legend
+// must not invent their own words for the same three states.
+const STATUS_LABELS = { draft: 'Draft', production: 'In production', final: 'Final' };
+function statusLabel(status) { return STATUS_LABELS[status] || STATUS_LABELS.draft; }
+function vocalShort(v) { if (!v) return ''; return /female/i.test(v) ? 'Female' : /male/i.test(v) ? 'Male' : v; }
+function songSubLine(s) {
+  const st = s.status || 'draft';
+  const parts = [];
+  const v = vocalShort(s.vocal);
+  if (v) parts.push(esc(v));
+  parts.push(`<span class="sub-status-${st}">${esc(statusLabel(st))}</span>`);
+  return parts.join(' \u00b7 ');
+}
+// One track order everywhere: trackNumber first, songs without one at the end.
+function trackOrder(a, b) {
+  return (a.trackNumber ?? 9999) - (b.trackNumber ?? 9999) || (a.createdAt || 0) - (b.createdAt || 0);
+}
+function albumTrackPos(s) {
+  const album = s.album || '';
+  if (!album.trim()) return 0;
+  const tracks = catalog.filter(x => (x.album || '') === album).sort(trackOrder);
+  return tracks.indexOf(s) + 1;
+}
+function statusCapsule(status) {
+  const st = status || 'draft';
+  return `<span class="status-cap ${st}">${statusLabel(st)}</span>`;
+}
+
+function songThumb(s) {
+  const art = s.coverThumb || s.cover || (s.album ? (getAlbumMeta(s.album) || {}).cover : '');
+  if (art) return `<img class="song-thumb" src="${art}" alt="">`;
+  let h = 0;
+  const key = (s.title || '') + (s.album || '');
+  for (let i = 0; i < key.length; i++) h = (h * 31 + key.charCodeAt(i)) % 360;
+  return `<div class="song-thumb" style="background:linear-gradient(145deg, hsl(${h} 32% 34%), hsl(${(h + 40) % 360} 28% 18%));"></div>`;
+}
+
+function renderSidebar() {
+  const list = document.getElementById('songList');
+  const q = document.getElementById('search').value.toLowerCase().trim();
+  const fv = filterVocal;
+  const fs = filterStatus;
+
+  renderAlbumFilters();
+
+  let filtered = catalog.filter(s => {
+    if (fv && s.vocal !== fv) return false;
+    if (fs && s.status !== fs) return false;
+    if (filterAlbum) {
+      const album = (s.album || '').trim();
+      if (filterAlbum === 'Unsorted') { if (album) return false; }
+      else if (album !== filterAlbum) return false;
+    }
+    if (q) {
+      const hay = [s.title, s.lyrics, s.album, s.genre, s.analysis, s.instruments].join(' ').toLowerCase();
+      if (!hay.includes(q)) return false;
+    }
+    return true;
+  });
+
+  if (filtered.length === 0) {
+    list.innerHTML = `<div style="padding: var(--s6) var(--s3);color:var(--text-faint);font-size: var(--t-caption);text-align:center;">${catalog.length === 0 ? 'No songs yet.<br>Add your first one.' : 'No matches.'}</div>`;
+    return;
+  }
+
+  const groups = {};
+  filtered.forEach(s => { const a = s.album || 'Unsorted'; (groups[a] = groups[a] || []).push(s); });
+
+  // Same order as the album chips: alphabetical, Unsorted last.
+  const groupNames = Object.keys(groups).sort((a, b) => {
+    if (a === 'Unsorted') return 1;
+    if (b === 'Unsorted') return -1;
+    return a.localeCompare(b);
+  });
+
+  let html = '';
+  groupNames.forEach(album => {
+    const labelClickable = album !== 'Unsorted';
+    html += labelClickable
+      ? `<div class="album-group"><button type="button" class="album-label" data-album="${escAttr(album)}" onclick="showAlbumDetail(this.dataset.album)">${esc(album)}</button>`
+      : `<div class="album-group"><div class="album-label">${esc(album)}</div>`;
+    // Album songs in track order, numbered by position (same as the album
+    // page and the song page). Unsorted songs have no track number.
+    const rows = album === 'Unsorted' ? groups[album] : [...groups[album]].sort(trackOrder);
+    rows.forEach(s => {
+      const pos = albumTrackPos(s);
+      const num = pos ? String(pos).padStart(2, '0') : '';
+      html += `<div class="song-item-wrap">
+        <div class="song-item-actions">
+          <button type="button" class="song-item-action" onclick="quickCopyLyrics('${jsAttr(s.id)}')" aria-label="Copy lyrics">${ICON_COPY}</button>
+          <button type="button" class="song-item-action" onclick="quickCycleStatus('${jsAttr(s.id)}')" aria-label="Change status">&#8635;</button>
+        </div>
+        <button type="button" class="song-item status-${s.status || 'draft'} ${s.id === currentId ? 'active' : ''}" onclick="selectSong('${jsAttr(s.id)}')" oncontextmenu="return songRowContextMenu(event,'${jsAttr(s.id)}')">
+          <span class="song-num">${num}</span>
+          ${songThumb(s)}
+          <div class="song-meta">
+            <div class="song-title-s">${esc(s.title || 'Untitled')}</div>
+            <div class="song-sub-s">${songSubLine(s)}</div>
+          </div>
+        </button>
+      </div>`;
+    });
+    html += `</div>`;
+  });
+  list.innerHTML = html;
+}
+
+function renderAlbumFilters() {
+  const el = document.getElementById('albumFilters');
+  const albums = new Set();
+  let hasUnsorted = false;
+  catalog.forEach(s => { const a = (s.album || '').trim(); if (a) albums.add(a); else hasUnsorted = true; });
+  const sorted = Array.from(albums).sort((a, b) => a.localeCompare(b));
+  if (hasUnsorted) sorted.push('Unsorted');
+  // Highlight follows filterAlbum — the thing that actually filters the list.
+  let html = `<button class="chip ${!filterAlbum ? 'on' : ''}" onclick="filterByAlbum('')">All</button>`;
+  sorted.forEach(a => {
+    html += `<button class="chip ${filterAlbum === a ? 'on' : ''}" data-album="${escAttr(a)}" onclick="filterByAlbum(this.dataset.album)">${esc(a)}</button>`;
+  });
+  el.innerHTML = html;
+}
+
+function filterByAlbum(album) {
+  if (!confirmDiscard()) return;
+  if (!album || album === 'Unsorted') {
+    filterAlbum = album === 'Unsorted' ? 'Unsorted' : '';
+    // Only leave the page if we were on the album it belonged to.
+    if (currentAlbumName) {
+      currentAlbumName = null;
+      currentId = null;
+      pushView({ view: 'home' });
+      showHome();
+    }
+    renderSidebar();
+    return;
+  }
+  showAlbumDetail(album);
+}
+
+function selectSong(id) {
+  if (!confirmDiscard()) return;
+  currentId = id;
+  pushView({ view: 'song', id });
+  showDetail();
+  renderSidebar();
+  document.querySelector('.detail').scrollTop = 0;
+}
+
+// ── DETAIL VIEW ────────────────────────────────────────────────────
+function showHome() {
+  currentAlbumName = null;
+  const total = catalog.length;
+  const byStatus = { draft: 0, production: 0, final: 0 };
+  catalog.forEach(s => { const st = s.status || 'draft'; byStatus[st] = (byStatus[st] || 0) + 1; });
+  const albums = new Set(catalog.map(s => s.album || 'Unsorted'));
+  const recent = [...catalog].sort((a,b) => (b.updatedAt||b.createdAt||0) - (a.updatedAt||a.createdAt||0)).slice(0, 4);
+
+  const pct = k => total ? (byStatus[k] / total * 100) : 0;
+
+  const albumNames = Array.from(albums).filter(a => a !== 'Unsorted').sort((a, b) => a.localeCompare(b));
+  let albumsHtml = '';
+  if (albumNames.length) {
+    albumsHtml = `<div class="home-section-label">Albums</div>
+    <div class="recent-list">` +
+    albumNames.map(a => `<button type="button" class="recent-item" data-album="${escAttr(a)}" onclick="showAlbumDetail(this.dataset.album)">
+      <span class="r-title">${esc(a)}</span>
+      <span class="r-sub">${catalog.filter(s => (s.album || 'Unsorted') === a).length} songs</span>
+    </button>`).join('') + `</div>`;
+  }
+
+  let recentHtml = '';
+  if (recent.length) {
+    recentHtml = `<div class="home-section-label">Recently edited</div>
+    <div class="recent-list">` +
+    recent.map(s => `<button type="button" class="recent-item" onclick="selectSong('${jsAttr(s.id)}')">
+      ${statusCapsule(s.status)}
+      <span class="r-title">${esc(s.title || 'Untitled')}</span>
+      <span class="r-sub">${esc(s.album || '')}</span>
+    </button>`).join('') + `</div>`;
+  }
+
+  const statsHtml = total ? `
+    <div class="home-stats">
+      <div class="stat-card"><div class="stat-num">${total}</div><div class="stat-label">Songs</div></div>
+      <div class="stat-card"><div class="stat-num">${albumNames.length}</div><div class="stat-label">Albums</div></div>
+      <div class="stat-card"><div class="stat-num">${byStatus.final}</div><div class="stat-label">Final</div></div>
+    </div>
+    <div class="status-bar-wrap">
+      <div class="status-bar">
+        <div class="seg-draft" style="width:${pct('draft')}%"></div>
+        <div class="seg-production" style="width:${pct('production')}%"></div>
+        <div class="seg-final" style="width:${pct('final')}%"></div>
+      </div>
+      <div class="status-legend">
+        <span><i style="background:var(--draft)"></i>Draft ${byStatus.draft}</span>
+        <span><i style="background:var(--prod)"></i>In production ${byStatus.production}</span>
+        <span><i style="background:var(--final)"></i>Final ${byStatus.final}</span>
+      </div>
+    </div>` : `<div style="color:var(--text-faint);font-size: var(--t-caption);margin-bottom: var(--s6);">The catalog is empty. Add your first song.</div>`;
+
+  document.getElementById('detail').innerHTML = `
+  <div class="home">
+    <img class="home-logo" src="../logo.png" alt="">
+    <div class="home-title">SHMI</div>
+    <div class="home-sub">Song Catalog</div>
+    ${statsHtml}
+    ${albumsHtml}
+    ${recentHtml}
+  </div>`;
+  syncMobileChrome();
+}
+
+function goHome() {
+  if (!confirmDiscard()) return;
+  currentId = null;
+  currentAlbumName = null;
+  filterAlbum = '';
+  pushView({ view: 'home' });
+  showHome();
+  renderSidebar();
+}
+
+// ── ALBUM DETAIL ───────────────────────────────────────────────────
+const PIPELINE_STAGES = [
+  { key:'idea', label:'Idea' },
+  { key:'draft-lyrics', label:'Draft lyrics' },
+  { key:'demo', label:'Demo' },
+  { key:'recording', label:'Recording' },
+  { key:'mix', label:'Mix' },
+  { key:'master', label:'Master' },
+  { key:'distributed', label:'Distributed' }
+];
+function pipelineLabel(key) { return (PIPELINE_STAGES.find(p => p.key === key) || PIPELINE_STAGES[0]).label; }
+
+// ── DETAIL VIEW: COLLAPSIBLE SECTIONS ────────────────────────────────
+function toggleDetailSection(key) {
+  detailSectionsOpen[key] = !detailSectionsOpen[key];
+  showDetail();
+}
+function detailCollapsible(key, title, bodyHtml) {
+  const open = !!detailSectionsOpen[key];
+  // The body is always rendered -- open/closed is a CSS display toggle, not
+  // conditional markup -- because the mobile "More" tab shows this content
+  // unconditionally, with the toggle disabled there.
+  return `<div class="detail-collapsible ${open ? 'open' : ''}">
+    <button type="button" class="detail-collapsible-toggle" onclick="toggleDetailSection('${key}')">
+      <span>${esc(title)}</span>
+      <span class="chev" aria-hidden="true">&#8250;</span>
+    </button>
+    <div class="detail-collapsible-body">${bodyHtml}</div>
+  </div>`;
+}
+
+function setSongTab(btn, tab) {
+  const grid = btn.closest('.song-grid');
+  if (!grid) return;
+  grid.dataset.activeTab = tab;
+  grid.querySelectorAll('.song-tab-btn').forEach(b => b.classList.toggle('on', b === btn));
+  grid.scrollTop = 0;
+}
+
+function parseDurationToSec(str) {
+  if (!str) return null;
+  const parts = String(str).trim().split(':').map(Number);
+  if (!parts.length || parts.some(isNaN)) return null;
+  return parts.reduce((acc, p) => acc * 60 + p, 0);
+}
+function formatSecToDuration(sec) {
+  const m = Math.floor(sec / 60);
+  const s = Math.round(sec % 60);
+  return `${m}:${String(s).padStart(2,'0')}`;
+}
+
+function showAlbumDetail(name) {
+  if (!confirmDiscard()) return;
+  currentAlbumName = name;
+  currentId = null;
+  // Opening an album also scopes the sidebar to it, so the highlighted
+  // chip and the visible song list always agree.
+  filterAlbum = name;
+  pushView({ view: 'album', name });
+  renderAlbumPage(name);
+  renderSidebar();
+  document.querySelector('.detail').scrollTop = 0;
+}
+
+function renderAlbumPage(name) {
+  const meta = getAlbumMeta(name) || {};
+  const tracks = catalog.filter(s => (s.album || 'Unsorted') === name)
+    .sort((a, b) => (a.trackNumber ?? 9999) - (b.trackNumber ?? 9999) || (a.createdAt || 0) - (b.createdAt || 0));
+
+  const durations = tracks.map(t => parseDurationToSec(t.duration)).filter(v => v != null);
+  const totalDuration = (tracks.length && durations.length === tracks.length)
+    ? formatSecToDuration(durations.reduce((a, b) => a + b, 0)) : '—';
+
+  const sokojFiled = tracks.filter(t => t.sokojStatus === 'filed').length;
+  const statusLabel = { planned:'Planned', 'in-progress':'In progress', complete:'Complete' }[meta.albumStatus] || 'Planned';
+
+  const paletteHtml = (meta.colorPalette && meta.colorPalette.length)
+    ? `<div class="palette-row">${meta.colorPalette.map(c => `<div class="palette-swatch" style="background:${escAttr(c)}"></div>`).join('')}</div>`
+    : '';
+
+  const tracklistHtml = tracks.length ? tracks.map((t, i) => `
+    <div class="track-row" onclick="selectSong('${jsAttr(t.id)}')">
+      <div class="track-reorder" onclick="event.stopPropagation()">
+        <button ${i === 0 ? 'style="visibility:hidden;"' : `onclick="moveTrackUp('${jsAttr(t.id)}')"`}>▲</button>
+        <button ${i === tracks.length - 1 ? 'style="visibility:hidden;"' : `onclick="moveTrackDown('${jsAttr(t.id)}')"`}>▼</button>
+      </div>
+      <span class="song-num">${String(i + 1).padStart(2, '0')}</span>
+      <div class="track-meta">
+        <div class="track-title">${esc(t.title || 'Untitled')}</div>
+        <div class="track-sub">${t.duration ? esc(t.duration) + ' · ' : ''}${esc(pipelineLabel(t.pipelineStatus))}</div>
+      </div>
+      <span class="badge pipeline-${t.pipelineStatus || 'idea'}">${esc(pipelineLabel(t.pipelineStatus))}</span>
+      <button class="perf-btn" style="flex-shrink:0;" onclick="event.stopPropagation(); openPerfViewFor('${jsAttr(t.id)}')" title="Performance view">♪</button>
+    </div>`).join('') : `<div style="color:var(--text-faint);font-size: var(--t-caption);padding: var(--s4) 0;">No songs in this album yet.</div>`;
+
+  document.getElementById('detail').innerHTML = `
+  <div class="detail-inner">
+    <button class="back-btn" onclick="goHome()">&#8249; Home</button>
+    <div class="detail-head">
+      <h1 class="detail-title">${esc(name)}</h1>
+      <div class="detail-actions">
+        <button class="icon-btn" onclick="editAlbum('${jsAttr(name)}')">Edit album</button>
+      </div>
+    </div>
+    <div class="album-header">
+      ${meta.cover ? `<img class="cover-img" src="${meta.cover}" alt="cover">` : ''}
+      <div class="album-header-info">
+        ${meta.concept ? `<div class="text-block" style="font-style:italic;">${esc(meta.concept)}</div>` : ''}
+        <div class="album-meta-row">
+          <div class="album-meta-item"><b>${tracks.length}</b> songs</div>
+          <div class="album-meta-item"><b>${totalDuration}</b> total</div>
+          <div class="album-meta-item"><span class="badge">${statusLabel}</span></div>
+          ${meta.releaseDate ? `<div class="album-meta-item">${meta.releaseDateIsPlanned ? 'Planned release' : 'Released'}: <b>${esc(meta.releaseDate)}</b></div>` : ''}
+        </div>
+        ${meta.moodTags && meta.moodTags.length ? `<div class="badges">${meta.moodTags.map(t => `<span class="badge">${esc(t)}</span>`).join('')}</div>` : ''}
+        ${paletteHtml}
+        ${safeExternalUrl(meta.referenceSheetUrl) ? `<div style="margin-top: var(--s3);"><a href="${escAttr(safeExternalUrl(meta.referenceSheetUrl))}" target="_blank" rel="noopener" class="mini-btn" style="text-decoration:none;display:inline-block;">Visual reference sheet ↗</a></div>` : ''}
+      </div>
+    </div>
+    <div class="section">
+      <div class="section-label">Business</div>
+      <div class="album-meta-row">
+        <div class="album-meta-item">Vocalist master: <b>${meta.vocalistMasterPct != null ? meta.vocalistMasterPct : 15}%</b> (no publishing claim)</div>
+        <div class="album-meta-item"><span class="badge cdbaby-${meta.cdBabyStatus || 'not-sent'}">CD Baby: ${esc((meta.cdBabyStatus || 'not-sent').replace('-', ' '))}</span></div>
+        <div class="album-meta-item">SOKOJ: <b>${sokojFiled}/${tracks.length}</b> filed</div>
+      </div>
+    </div>
+    <div class="section">
+      <div class="lyric-head">
+        <div class="section-label">Tracklist</div>
+        <button class="mini-btn" onclick="newSongInAlbum('${jsAttr(name)}')">+ Add song</button>
+      </div>
+      ${tracklistHtml}
+    </div>
+  </div>`;
+  syncMobileChrome();
+}
+
+function newSongInAlbum(name) { newSong(name); }
+
+function moveTrack(id, dir) {
+  const tracks = catalog.filter(s => (s.album || 'Unsorted') === currentAlbumName)
+    .sort((a, b) => (a.trackNumber ?? 9999) - (b.trackNumber ?? 9999) || (a.createdAt || 0) - (b.createdAt || 0));
+  const idx = tracks.findIndex(s => s.id === id);
+  const swapIdx = idx + dir;
+  if (idx < 0 || swapIdx < 0 || swapIdx >= tracks.length) return;
+  tracks.forEach((s, i) => { s.trackNumber = i + 1; });
+  const tmp = tracks[idx].trackNumber;
+  tracks[idx].trackNumber = tracks[swapIdx].trackNumber;
+  tracks[swapIdx].trackNumber = tmp;
+  renderAlbumPage(currentAlbumName);
+  Promise.all([tracks[idx], tracks[swapIdx]].map(s => { const { id, ...data } = s; return writeToFirestore(id, data); }))
+    .catch(() => showToast('Reorder failed — check connection', 'error'));
+}
+function moveTrackUp(id) { moveTrack(id, -1); }
+function moveTrackDown(id) { moveTrack(id, 1); }
+
+function editAlbum(name) {
+  const meta = getAlbumMeta(name) || {};
+  pendingAlbumCover = null;
+  albumEditBuffer = {
+    name,
+    createdAt: meta.createdAt || Date.now(),
+    cover: meta.cover || '',
+    concept: meta.concept || '',
+    moodTags: (meta.moodTags || []).join(', '),
+    albumStatus: meta.albumStatus || 'planned',
+    releaseDate: meta.releaseDate || '',
+    releaseDateIsPlanned: meta.releaseDateIsPlanned !== false,
+    colorPalette: (meta.colorPalette || []).join(', '),
+    referenceSheetUrl: meta.referenceSheetUrl || '',
+    vocalistMasterPct: meta.vocalistMasterPct != null ? meta.vocalistMasterPct : 15,
+    cdBabyStatus: meta.cdBabyStatus || 'not-sent'
+  };
+  isEditingAlbum = true;
+  showAlbumEditForm();
+}
+
+function showAlbumEditForm() {
+  const a = albumEditBuffer;
+  document.getElementById('detail').innerHTML = `
+  <div class="detail-inner">
+    <div class="form-grid">
+      <div class="field"><label>Album</label><input type="text" value="${escAttr(a.name)}" disabled></div>
+      <div class="field">
+        <label>Cover</label>
+        <div class="cover-upload-row">
+          <div id="albumCoverPreviewWrap">${a.cover ? `<img id="albumCoverPreview" class="cover-preview" src="${a.cover}">` : `<div id="albumCoverPreview" class="cover-preview-empty">No image</div>`}</div>
+          <div style="display:flex;flex-direction:column;gap: var(--s2);">
+            <input type="file" id="fa_cover_file" accept="image/*" onchange="handleAlbumCoverUpload(event)" style="font-size: var(--t-caption);color:var(--text-dim);">
+            ${a.cover ? `<button class="btn" style="flex:0;" onclick="removeAlbumCover()">Remove image</button>` : ''}
+          </div>
+        </div>
+      </div>
+      <div class="field"><label>Concept / lore</label><textarea id="fa_concept" rows="3" placeholder="2-3 sentences describing the album world...">${esc(a.concept)}</textarea></div>
+      <div class="field"><label>Mood tags</label><input id="fa_moodtags" type="text" value="${escAttr(a.moodTags)}" placeholder="e.g. dark, cinematic, obsessive"></div>
+      <div class="field"><label>Album status</label>
+        <div class="seg" id="fa_status" data-value="${escAttr(a.albumStatus)}">
+          <button class="${a.albumStatus === 'planned' ? 'on' : ''}" onclick="seg(this,'planned')">Planned</button>
+          <button class="${a.albumStatus === 'in-progress' ? 'on' : ''}" onclick="seg(this,'in-progress')">In progress</button>
+          <button class="${a.albumStatus === 'complete' ? 'on' : ''}" onclick="seg(this,'complete')">Complete</button>
+        </div>
+      </div>
+      <div class="row2">
+        <div class="field"><label>Release date</label><input id="fa_releasedate" type="date" value="${escAttr(a.releaseDate)}"></div>
+        <div class="field"><label>Date type</label>
+          <div class="seg" id="fa_dateflag" data-value="${a.releaseDateIsPlanned ? 'planned' : 'actual'}">
+            <button class="${a.releaseDateIsPlanned ? 'on' : ''}" onclick="seg(this,'planned')">Planned</button>
+            <button class="${!a.releaseDateIsPlanned ? 'on' : ''}" onclick="seg(this,'actual')">Actual</button>
+          </div>
+        </div>
+      </div>
+      <div class="field"><label>Color palette</label><input id="fa_palette" type="text" value="${escAttr(a.colorPalette)}" placeholder="#7a1f2b, #2b1012, #c98a4b"></div>
+      <div class="field"><label>Reference sheet URL</label><input id="fa_refsheet" type="text" value="${escAttr(a.referenceSheetUrl)}" placeholder="Link to Elise visual reference sheet"></div>
+      <div class="row2">
+        <div class="field"><label>Vocalist master % (default)</label><input id="fa_masterpct" type="number" step="0.1" value="${escAttr(a.vocalistMasterPct)}"></div>
+        <div class="field"><label>CD Baby status</label>
+          <div class="seg" id="fa_cdbaby" data-value="${escAttr(a.cdBabyStatus)}">
+            <button class="${a.cdBabyStatus === 'not-sent' ? 'on' : ''}" onclick="seg(this,'not-sent')">Not sent</button>
+            <button class="${a.cdBabyStatus === 'sent' ? 'on' : ''}" onclick="seg(this,'sent')">Sent</button>
+            <button class="${a.cdBabyStatus === 'live' ? 'on' : ''}" onclick="seg(this,'live')">Live</button>
+          </div>
+        </div>
+      </div>
+      <div class="form-foot">
+        <button class="btn btn-primary" onclick="saveAlbum()">Save</button>
+        <button class="btn" onclick="cancelAlbumEdit()">Cancel</button>
+      </div>
+    </div>
+  </div>`;
+  syncMobileChrome();
+}
+
+let pendingAlbumCover = null;
+function handleAlbumCoverUpload(e) {
+  const file = e.target.files[0];
+  if (!file) return;
+  const reader = new FileReader();
+  reader.onload = ev => {
+    pendingAlbumCover = ev.target.result;
+    document.getElementById('albumCoverPreviewWrap').innerHTML = `<img id="albumCoverPreview" class="cover-preview" src="${pendingAlbumCover}">`;
+  };
+  reader.readAsDataURL(file);
+}
+function removeAlbumCover() {
+  pendingAlbumCover = '';
+  document.getElementById('albumCoverPreviewWrap').innerHTML = `<div id="albumCoverPreview" class="cover-preview-empty">No image</div>`;
+}
+
+async function saveAlbum() {
+  if (!albumEditBuffer) return;
+  const a = albumEditBuffer;
+  a.concept = val('fa_concept');
+  a.moodTags = val('fa_moodtags').split(',').map(s => s.trim()).filter(Boolean);
+  a.albumStatus = document.getElementById('fa_status').dataset.value || 'planned';
+  a.releaseDate = val('fa_releasedate');
+  a.releaseDateIsPlanned = (document.getElementById('fa_dateflag').dataset.value || 'planned') === 'planned';
+  a.colorPalette = val('fa_palette').split(',').map(s => s.trim()).filter(Boolean);
+  try {
+    a.referenceSheetUrl = normalizeHttpsUrl(val('fa_refsheet'), 'Reference sheet URL');
+  } catch (e) { showToast(e.message, 'error'); return; }
+  // Blank means "use the documented 15% default", not 0%.
+  const albumMaster = parseFloat(val('fa_masterpct'));
+  a.vocalistMasterPct = Number.isFinite(albumMaster) ? albumMaster : 15;
+  a.cdBabyStatus = document.getElementById('fa_cdbaby').dataset.value || 'not-sent';
+  if (pendingAlbumCover !== null) { a.cover = pendingAlbumCover ? await compressImage(pendingAlbumCover) : ''; pendingAlbumCover = null; }
+  try {
+    showToast('Saving…', 'success');
+    await writeAlbumToFirestore(a.name, a);
+    isEditingAlbum = false;
+    albumEditBuffer = null;
+    showToast('Saved ✓', 'success');
+    showAlbumDetail(a.name);
+  } catch(e) { showToast('Save failed: ' + (e.code || e.message || 'check connection'), 'error'); }
+}
+
+function cancelAlbumEdit() {
+  isEditingAlbum = false;
+  albumEditBuffer = null;
+  pendingAlbumCover = null;
+  if (currentAlbumName) showAlbumDetail(currentAlbumName); else showHome();
+}
+
+// ── PERFORMANCE VIEW ───────────────────────────────────────────────
+let perfScale = parseFloat(localStorage.getItem('shmi_perf_scale')) || 1;
+// Comments toggle is remembered like the font size.
+let perfNotesVisible = localStorage.getItem('shmi_perf_notes') !== '0';
+let perfSectionObserver = null;
+
+// ── Section vs production cue ──
+// A [tag] is either a song section (shown in the jump bar) or a production
+// cue (Suno/arrangement instruction, shown only when Comments is on).
+// The stored text is never changed; this only decides how a tag is shown.
+const PERF_PART_RE = /\b(intro|verse|pre[- ]?chorus|chorus|post[- ]?chorus|hook|bridge|outro|spoken|interlude|breakdown|instrumental|refrain|drop|solo|break|ending|coda)\b/i;
+const PERF_DELIVERY_RE = /^(whisper(ed)?|full voice|sung|hummed|humming|falsetto|belted?|harmony|harmonies|ad[- ]?libs?)$/i;
+function splitPerfLabel(label) {
+  // "Verse 1 | soft breathy vocal", "Intro — room tone", "Bridge: stripped"
+  const m = String(label).match(/^(.*?)\s*(?:\s\|\s?|\|\s|\s[—–-]\s|:\s*|\s[—–]$)(.*)$/);
+  if (m && m[1].trim()) return { head: m[1].trim(), rest: m[2].trim() };
+  return { head: String(label).replace(/[:\s]+$/, '').trim(), rest: '' };
+}
+function classifyPerfLabel(label, nextLine) {
+  const { head, rest } = splitPerfLabel(label);
+  if (PERF_PART_RE.test(head)) return { isPart: true, head, rest };
+  // Named sections ("Dusk", "Midnight", "The Hour Before Light"): short,
+  // Title Case, and followed by sung lines rather than by another tag.
+  const words = head.split(/\s+/);
+  const titleCase = words.length <= 4 && words.every(w => /^[A-Z0-9]/.test(w) || /^(the|of|a|an|before|after|in|to)$/i.test(w)) && /^[A-Z]/.test(head);
+  const nextIsLyric = !!nextLine && !/^\[/.test(nextLine);
+  if (titleCase && nextIsLyric && !PERF_DELIVERY_RE.test(head)) return { isPart: true, head, rest };
+  return { isPart: false, head, rest };
+}
+function perfDisplayLabel(head) {
+  return head ? head.charAt(0).toUpperCase() + head.slice(1) : head;
+}
+
+function parsePerfSheet(text) {
+  const sections = [];
+  let cur = null;
+  const all = String(text || '').split('\n').map(r => r.trim()).filter(Boolean);
+  all.forEach((line, li) => {
+    const m = line.match(/^\[([^\]]+)\]\s*(?:\(([^)]*)\))?$/);
+    if (m) {
+      const c = classifyPerfLabel(m[1], all[li + 1]);
+      cur = { label: m[1], hint: m[2] || '', lines: [], isPart: c.isPart, head: c.head, rest: c.rest };
+      sections.push(cur);
+      return;
+    }
+    if (!cur) { cur = { label: '', hint: '', lines: [] }; sections.push(cur); }
+    const idx = line.indexOf('|');
+    if (idx >= 0) cur.lines.push({ text: line.slice(0, idx).trim(), note: line.slice(idx + 1).trim() });
+    else cur.lines.push({ text: line, note: '' });
+  });
+  return sections;
+}
+
+function openPerfViewFor(id) {
+  currentId = id;
+  currentAlbumName = null;
+  showDetail();
+  renderSidebar();
+  openPerfView();
+}
+
+function openPerfView() {
+  const s = catalog.find(x => x.id === currentId);
+  if (!s) return;
+  perfStop();
+  isEditingPerf = false;
+  perfEditEntries = null;
+  pushView({ view: 'perf', id: currentId });
+  const sheet = (s.perfSheet && s.perfSheet.trim()) ? s.perfSheet : (s.lyrics || '');
+  const sections = groupPerfSections(parsePerfSheet(sheet));
+  document.documentElement.style.setProperty('--perf-scale', perfScale);
+
+  const meta = [s.key ? 'Key: ' + esc(s.key) : '', s.bpm ? 'Tempo: ' + esc(s.bpm) + ' BPM' : '', s.vocal ? esc(s.vocal) : ''].filter(Boolean).join('  |  ');
+
+  let body = '';
+  if (!sections.length) {
+    body = `<div style="padding: 40px 0;color:var(--text-faint);font-size: var(--t-caption);">No lyrics yet. Add lyrics to the song, or press Edit to write the performance sheet directly.</div>`;
+  } else {
+    body = sections.map((sec, i) => {
+      const hint = [sec.rest, sec.hint].filter(Boolean).join(' \u00b7 ');
+      return `
+      <div class="perf-section" id="perf-sec-${i}">
+        ${sec.head ? `<div class="perf-label-wrap">
+          <span class="perf-label">${esc(perfDisplayLabel(sec.head))}</span>${hint ? `<span class="perf-hint">(${esc(hint)})</span>` : ''}
+        </div>` : ''}
+        <div class="perf-lines">
+          ${sec.items.map(it => it.cue != null
+            ? `<div class="perf-prod">${esc(it.cue)}</div>`
+            : `<div class="perf-line"><div class="perf-lyric">${esc(it.text)}</div>${it.note ? `<div class="perf-note">${esc(it.note)}</div>` : ''}</div>`).join('')}
+        </div>
+      </div>`;
+    }).join('');
+  }
+
+  // Jump bar: real song sections only, never production cues.
+  const jumpable = sections.map((sec, i) => ({ sec, i })).filter(x => x.sec.head);
+  const jumpBar = jumpable.length > 1 ? `<div class="perf-jump">
+    ${jumpable.map(({ sec, i }) => `<button type="button" class="perf-jump-btn" data-jump="${i}" onclick="perfJumpTo(${i})">${esc(perfDisplayLabel(sec.head))}</button>`).join('')}
+  </div>` : '';
+
+  // Autoscroll pill sits above the jump bar (or at the bottom if there is none).
+  const scrollBar = sections.length ? `<div class="perf-scroll ${jumpBar ? 'above-jump' : ''}">
+    <button type="button" id="perfPlayBtn" class="perf-scroll-btn play" onclick="perfTogglePlay()" title="Autoscroll (Space)">${ICON_PLAY}</button>
+    <button type="button" class="perf-scroll-btn" onclick="perfSpeed(-1)" title="Slower">−</button>
+    <span id="perfSpeedVal" class="perf-scroll-val">${perfSpeedLabel()}</span>
+    <button type="button" class="perf-scroll-btn" onclick="perfSpeed(1)" title="Faster">+</button>
+  </div>` : '';
+
+  document.getElementById('perfOverlay').innerHTML = `
+  <div class="perf-inner ${perfNotesVisible ? '' : 'notes-hidden'} ${sections.length ? 'has-scroll' : ''}">
+    <div class="perf-head">
+      <div class="perf-title-wrap">
+        <div class="perf-title">${esc(s.title || 'Untitled')}</div>
+        ${meta ? `<div class="perf-meta">${meta}</div>` : ''}
+      </div>
+      <div class="perf-controls">
+        <button class="perf-btn" onclick="perfFont(-1)">A−</button>
+        <button class="perf-btn" onclick="perfFont(1)">A+</button>
+        <button id="perfNotesToggle" class="perf-btn ${perfNotesVisible ? 'on' : ''}" onclick="togglePerfNotes()">Comments</button>
+        <button class="perf-btn" style="display:inline-flex;align-items:center;gap:4px;" onclick="toggleTheme()">${ICON_MOON} / ${ICON_SUN}</button>
+        <button class="perf-btn" onclick="editPerfSheet()">Edit</button>
+        <button class="perf-btn" onclick="goBack()">✕ Close</button>
+      </div>
+    </div>
+    ${body}
+  </div>
+  ${scrollBar}
+  ${jumpBar}`;
+  document.getElementById('perfOverlay').classList.add('visible');
+  document.getElementById('perfOverlay').scrollTop = 0;
+  setupPerfJumpObserver();
+  syncMobileChrome();
+}
+
+// Display grouping: production cues are folded into the section they sit in,
+// as italic cue rows between its lines. Saving never uses this structure.
+function groupPerfSections(parsed) {
+  const out = [];
+  let cur = null;
+  parsed.forEach(sec => {
+    if (!sec.label || sec.isPart) {
+      cur = { head: sec.label ? sec.head : '', rest: sec.label ? sec.rest : '', hint: sec.hint, items: [] };
+      out.push(cur);
+    } else {
+      if (!cur) { cur = { head: '', rest: '', hint: '', items: [] }; out.push(cur); }
+      cur.items.push({ cue: sec.label + (sec.hint ? ` (${sec.hint})` : '') });
+    }
+    sec.lines.forEach(l => cur.items.push({ text: l.text, note: l.note }));
+  });
+  return out;
+}
+
+function togglePerfNotes() {
+  perfNotesVisible = !perfNotesVisible;
+  localStorage.setItem('shmi_perf_notes', perfNotesVisible ? '1' : '0');
+  document.querySelector('.perf-inner')?.classList.toggle('notes-hidden', !perfNotesVisible);
+  document.getElementById('perfNotesToggle')?.classList.toggle('on', perfNotesVisible);
+}
+
+function perfJumpTo(i) {
+  // While autoscrolling, jump instantly: a smooth scroll would be cut off
+  // by the next autoscroll frame.
+  const smooth = !(perfScroll.playing || perfScroll.counting);
+  document.getElementById('perf-sec-' + i)?.scrollIntoView({ behavior: smooth ? 'smooth' : 'auto', block: 'start' });
+}
+
+function setupPerfJumpObserver() {
+  if (perfSectionObserver) { perfSectionObserver.disconnect(); perfSectionObserver = null; }
+  const root = document.getElementById('perfOverlay');
+  const sectionEls = [...document.querySelectorAll('.perf-section')];
+  const jumpBtns = [...document.querySelectorAll('.perf-jump-btn')];
+  if (!sectionEls.length || !jumpBtns.length) return;
+  // Track each section's intersection ratio with the reading band, not just
+  // the entries in a given callback batch: when two adjacent short sections
+  // both overlap the band at once, picking "whichever entry came last" (the
+  // previous approach) picked whichever happened to sort last, not the one
+  // actually dominating the band. Keeping a persistent ratio per section and
+  // choosing the max each time makes the active pick deterministic.
+  const ratios = new Map();
+  let activeIdx = null;
+  const setActive = (idx) => {
+    if (idx === activeIdx) return;
+    activeIdx = idx;
+    let activeBtn = null;
+    jumpBtns.forEach(b => {
+      const on = b.dataset.jump === idx;
+      b.classList.toggle('on', on);
+      if (on) activeBtn = b;
+    });
+    activeBtn?.scrollIntoView({ behavior: 'smooth', inline: 'center', block: 'nearest' });
+  };
+  perfSectionObserver = new IntersectionObserver(entries => {
+    entries.forEach(entry => {
+      const idx = entry.target.id.replace('perf-sec-', '');
+      ratios.set(idx, entry.isIntersecting ? entry.intersectionRatio : 0);
+    });
+    let bestIdx = null, bestRatio = 0;
+    sectionEls.forEach(el => {
+      const idx = el.id.replace('perf-sec-', '');
+      const r = ratios.get(idx) || 0;
+      if (r > bestRatio) { bestRatio = r; bestIdx = idx; }
+    });
+    if (bestIdx !== null) setActive(bestIdx);
+  }, { root, rootMargin: '-10% 0px -70% 0px', threshold: [0, 0.1, 0.25, 0.5, 0.75, 1] });
+  sectionEls.forEach(el => perfSectionObserver.observe(el));
+}
+
+function closePerfView() {
+  perfStop();
+  document.getElementById('perfOverlay').classList.remove('visible');
+  syncMobileChrome();
+}
+
+function perfFont(dir) {
+  perfScale = Math.min(1.6, Math.max(0.7, perfScale + dir * 0.1));
+  localStorage.setItem('shmi_perf_scale', perfScale);
+  document.documentElement.style.setProperty('--perf-scale', perfScale);
+}
+
+// ── AUTOSCROLL ──
+// Speed is a multiplier on a base pace that takes the whole sheet from top
+// to bottom in the song's Duration (or 3:30 if the song has none). Stored
+// per song on this device, since the same multiplier then works on phone,
+// iPad and Mac regardless of screen height or font size.
+const PERF_DEFAULT_SEC = 210;
+const perfScroll = { playing: false, counting: false, mult: 1, acc: 0, lastT: 0, raf: 0, countTimer: 0, holdUntil: 0, wake: null };
+const ICON_PLAY = '<svg width="16" height="16" viewBox="0 0 16 16" fill="currentColor" xmlns="http://www.w3.org/2000/svg"><path d="M4.5 2.8v10.4c0 .6.7 1 1.2.6l8-5.2c.5-.3.5-1 0-1.3l-8-5.2c-.5-.3-1.2 0-1.2.7Z"/></svg>';
+const ICON_PAUSE = '<svg width="16" height="16" viewBox="0 0 16 16" fill="currentColor" xmlns="http://www.w3.org/2000/svg"><rect x="3.5" y="2.5" width="3.2" height="11" rx="1"/><rect x="9.3" y="2.5" width="3.2" height="11" rx="1"/></svg>';
+
+function perfSpeedKey() { return 'shmi_perf_speed_' + currentId; }
+function perfLoadSpeed() {
+  const v = parseFloat(localStorage.getItem(perfSpeedKey()));
+  perfScroll.mult = (v >= 0.3 && v <= 5) ? v : 1;
+}
+function perfSpeedLabel() { perfLoadSpeed(); return perfScroll.mult.toFixed(2).replace(/0$/, '') + '×'; }
+function perfBaseSec() {
+  const s = catalog.find(x => x.id === currentId);
+  const d = s ? parseDurationToSec(s.duration) : null;
+  return (d && d > 20) ? d : PERF_DEFAULT_SEC;
+}
+
+function perfSpeed(dir) {
+  perfScroll.mult = Math.round(Math.min(5, Math.max(0.3, perfScroll.mult + dir * 0.05)) * 100) / 100;
+  localStorage.setItem(perfSpeedKey(), perfScroll.mult);
+  const el = document.getElementById('perfSpeedVal');
+  if (el) el.textContent = perfScroll.mult.toFixed(2).replace(/0$/, '') + '×';
+}
+
+function perfSetPlayBtn(content, on) {
+  const b = document.getElementById('perfPlayBtn');
+  if (!b) return;
+  b.innerHTML = content;
+  b.classList.toggle('on', !!on);
+}
+
+function perfTogglePlay() {
+  if (perfScroll.playing || perfScroll.counting) { perfStop(); return; }
+  const root = document.getElementById('perfOverlay');
+  if (root.scrollTop >= root.scrollHeight - root.clientHeight - 2) root.scrollTop = 0; // at the end: start over
+  // 3-2-1 so there's time to put the phone down / get to the mic.
+  perfScroll.counting = true;
+  let n = 3;
+  perfSetPlayBtn(`<span class="perf-count">${n}</span>`, true);
+  perfScroll.countTimer = setInterval(() => {
+    n--;
+    if (n > 0) { perfSetPlayBtn(`<span class="perf-count">${n}</span>`, true); return; }
+    clearInterval(perfScroll.countTimer);
+    perfScroll.counting = false;
+    perfStart();
+  }, 1000);
+}
+
+function perfStart() {
+  const root = document.getElementById('perfOverlay');
+  perfScroll.playing = true;
+  perfScroll.acc = root.scrollTop;
+  perfScroll.lastT = 0;
+  perfSetPlayBtn(ICON_PAUSE, true);
+  // Keep the screen awake while it scrolls (where the browser allows it).
+  try { navigator.wakeLock?.request('screen').then(l => { perfScroll.wake = l; }).catch(() => {}); } catch (e) {}
+  perfScroll.raf = requestAnimationFrame(perfTick);
+}
+
+function perfTick(t) {
+  if (!perfScroll.playing) return;
+  const root = document.getElementById('perfOverlay');
+  const dt = perfScroll.lastT ? Math.min(0.1, (t - perfScroll.lastT) / 1000) : 0;
+  perfScroll.lastT = t;
+  const max = root.scrollHeight - root.clientHeight;
+  if (max <= 0) { perfStop(); return; }
+  // A finger drag, wheel or jump moved the page: carry on from there.
+  if (Math.abs(root.scrollTop - perfScroll.acc) > 2) perfScroll.acc = root.scrollTop;
+  if (performance.now() >= perfScroll.holdUntil) {
+    perfScroll.acc = Math.min(max, perfScroll.acc + (max / perfBaseSec()) * perfScroll.mult * dt);
+    root.scrollTop = perfScroll.acc;
+    if (perfScroll.acc >= max - 0.5) { perfStop(); return; }
+  }
+  perfScroll.raf = requestAnimationFrame(perfTick);
+}
+
+function perfStop() {
+  clearInterval(perfScroll.countTimer);
+  cancelAnimationFrame(perfScroll.raf);
+  perfScroll.playing = false;
+  perfScroll.counting = false;
+  try { perfScroll.wake?.release(); } catch (e) {}
+  perfScroll.wake = null;
+  perfSetPlayBtn(ICON_PLAY, false);
+}
+
+// While scrolling: a tap on the lyrics pauses; a finger or wheel on the page
+// takes over for a moment instead of fighting the autoscroll.
+(function wirePerfScrollInput() {
+  const root = document.getElementById('perfOverlay');
+  const hold = ms => { perfScroll.holdUntil = performance.now() + ms; };
+  root.addEventListener('touchstart', () => hold(60000), { passive: true });
+  root.addEventListener('touchend', () => hold(700), { passive: true });
+  root.addEventListener('wheel', () => hold(500), { passive: true });
+  root.addEventListener('click', e => {
+    if (!perfScroll.playing && !perfScroll.counting) return;
+    // isConnected: the play button swaps its own icon on click, so the
+    // clicked SVG can already be detached by the time this runs.
+    if (!e.target.isConnected || e.target.closest('button, a, input, .perf-scroll, .perf-jump')) return;
+    perfStop();
+  });
+})();
+
+let perfEditEntries = null;
+
+function buildPerfEntries(sheetText) {
+  const sections = parsePerfSheet(sheetText);
+  const entries = [];
+  sections.forEach((sec, i) => {
+    if (i > 0) entries.push({ type: 'gap' });
+    if (sec.label) entries.push({ type: 'section', label: sec.label, hint: sec.hint, isPart: sec.isPart });
+    sec.lines.forEach(l => entries.push({ type: 'line', text: l.text, note: l.note }));
+  });
+  return entries;
+}
+
+function editPerfSheet(fromLyrics) {
+  const s = catalog.find(x => x.id === currentId);
+  if (!s) return;
+  const sheet = fromLyrics ? (s.lyrics || '') : ((s.perfSheet && s.perfSheet.trim()) ? s.perfSheet : (s.lyrics || ''));
+  perfStop();
+  // Same protection the song and album editors get: unsaved notes must not
+  // be wiped by a back gesture or an incoming Firestore snapshot.
+  isEditingPerf = true;
+  perfEditEntries = buildPerfEntries(sheet);
+  const savedAt = s.updatedAt ? new Date(s.updatedAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : null;
+
+  let lineNum = 0;
+  const rows = perfEditEntries.map((e, i) => {
+    if (e.type === 'gap') return `<div class="perf-edit-gap"></div>`;
+    if (e.type === 'section') {
+      return `<div class="perf-edit-row section ${e.isPart ? '' : 'prod'}">
+        <div class="perf-edit-lyric">${esc(e.isPart ? e.label.toUpperCase() : '[' + e.label + ']')}</div>
+        <input class="perf-edit-note" type="text" data-idx="${i}" value="${escAttr(e.hint || '')}" placeholder="hint">
+      </div>`;
+    }
+    lineNum++;
+    const hasNote = !!(e.note && e.note.trim());
+    return `<div class="perf-edit-row line ${hasNote ? 'has-note' : 'empty'}">
+      <div class="perf-edit-lyric"><span class="perf-edit-num">${lineNum}</span>${esc(e.text)}</div>
+      <input class="perf-edit-note" type="text" data-idx="${i}" value="${escAttr(e.note || '')}" placeholder="">
+    </div>`;
+  }).join('');
+
+  document.getElementById('perfOverlay').innerHTML = `
+  <div class="perf-inner">
+    <div class="perf-head">
+      <div class="perf-title-wrap"><div class="perf-title">${esc(s.title || 'Untitled')} — notes</div></div>
+      <div class="perf-controls">
+        <button class="perf-btn" onclick="loadPerfFromLyrics()">Reset from lyrics</button>
+        <button class="perf-btn" onclick="savePerfSheet()">Save</button>
+        <button class="perf-btn" onclick="openPerfView()">Cancel</button>
+        ${savedAt ? `<span class="perf-saved">Saved ${savedAt}</span>` : ''}
+      </div>
+    </div>
+    <div class="perf-edit-shortcuts">
+      <span class="chip">/ &nbsp;pause</span>
+      <span class="chip">(breath)</span>
+      <span class="chip">^ &nbsp;raise</span>
+    </div>
+    <div class="perf-edit-rows">${rows}</div>
+  </div>`;
+}
+
+function loadPerfFromLyrics() {
+  if (!confirm('Rebuild the sheet from the current lyrics? Existing performance notes will be cleared.')) return;
+  editPerfSheet(true);
+}
+
+async function savePerfSheet() {
+  const s = catalog.find(x => x.id === currentId);
+  if (!s || !perfEditEntries) return;
+  const notesByIdx = {};
+  document.querySelectorAll('.perf-edit-note').forEach(inp => { notesByIdx[inp.dataset.idx] = inp.value.trim(); });
+  const out = perfEditEntries.map((e, i) => {
+    const n = notesByIdx[i] || '';
+    if (e.type === 'gap') return '';
+    if (e.type === 'section') return `[${e.label}]` + (n ? ` (${n})` : '');
+    return n ? `${e.text} | ${n}` : e.text;
+  });
+  try {
+    showToast('Saving…', 'success');
+    s.perfSheet = out.join('\n');
+    const { id, ...data } = s;
+    await writeToFirestore(id, data);
+    isEditingPerf = false;
+    showToast('Saved ✓', 'success');
+    openPerfView();
+  } catch(e) { showToast('Save failed: ' + (e.code || e.message || 'check connection'), 'error'); }
+}
+
+function renderCredits(s) {
+  if (!s.credits || !s.credits.length) return '';
+  return `<div class="section"><div class="section-label">Credits</div><div class="credits-list">${
+    s.credits.map(c => `<span class="credit-chip">${esc(c.name)}${c.role ? `<span class="role">${esc(c.role)}</span>` : ''}</span>`).join('')
+  }</div></div>`;
+}
+
+function renderLyricsHistory(s) {
+  if (!s.lyricsHistory || !s.lyricsHistory.length) return '';
+  // Slice first, then escape \u2014 slicing escaped text can cut an entity in half.
+  const items = [...s.lyricsHistory].reverse().map(h => {
+    const raw = String(h.text || '');
+    return `<div class="text-block mono" style="font-size: var(--t-caption);margin-bottom: var(--s2);"><div style="color:var(--text-faint);margin-bottom: var(--s1);">${esc(new Date(h.timestamp).toLocaleString())}</div>${esc(raw.slice(0, 300))}${raw.length > 300 ? '\u2026' : ''}</div>`;
+  }).join('');
+  return `<div class="section"><div class="section-label">Lyrics history (${s.lyricsHistory.length})</div>${items}</div>`;
+}
+
+function showDetail() {
+  currentAlbumName = null;
+  const s = catalog.find(x => x.id === currentId);
+  if (!s) { showHome(); return; }
+  const d = document.getElementById('detail');
+  const songStatusLabel = statusLabel(s.status);
+  const masterPct = (s.vocalistMasterPct !== '' && s.vocalistMasterPct != null) ? s.vocalistMasterPct : null;
+  const albumMasterPct = s.album ? getAlbumMeta(s.album)?.vocalistMasterPct : null;
+
+  // ── Rights & credits ──
+  const rightsBody = `
+    <div class="section">
+      <div class="section-label">SOKOJ</div>
+      <div class="text-block">${s.sokojStatus === 'filed' ? 'Filed' : 'Not filed'}</div>
+    </div>
+    <div class="section">
+      <div class="section-label">Vocalist master</div>
+      <div class="text-block">${masterPct != null ? masterPct + '%' : (albumMasterPct != null ? albumMasterPct + '% (album default)' : '15% (default)')} \u2014 no publishing claim</div>
+    </div>
+    ${renderCredits(s)}`;
+
+  // ── Analysis & chords ──
+  const analysisBody = `
+    ${s.chords ? `<div class="section"><div class="section-label">Chord track</div><div class="text-block mono">${esc(s.chords)}</div></div>` : ''}
+    ${s.instruments ? `<div class="section"><div class="section-label">Instruments / Arrangement</div><div class="text-block">${esc(s.instruments)}</div></div>` : ''}
+    ${s.production ? `<div class="section"><div class="section-label">Production notes</div><div class="text-block">${esc(s.production)}</div></div>` : ''}
+    <div class="section">
+      <div class="section-label">Analysis</div>
+      ${s.analysis ? `<div class="text-block">${esc(s.analysis)}</div>` : `<div class="text-block" style="color:var(--text-faint);font-style:italic;">No analysis yet. Add it by editing the song.</div>`}
+    </div>`;
+
+  // ── Links & history ──
+  const streamLinksHtml = renderStreamLinks(s);
+  const lyricsHistoryHtml = renderLyricsHistory(s);
+  const hasLinksHistory = streamLinksHtml || s.crossCatalogEcho || lyricsHistoryHtml;
+  const linksBody = `
+    ${streamLinksHtml}
+    ${s.crossCatalogEcho ? `<div class="section"><div class="section-label">Cross-catalog echo</div><div class="text-block">${esc(s.crossCatalogEcho)}</div></div>` : ''}
+    ${lyricsHistoryHtml}`;
+
+  const specItems = [
+    s.bpm ? `<div class="spec"><div class="k">BPM</div><div class="v">${esc(s.bpm)}</div></div>` : '',
+    s.key ? `<div class="spec"><div class="k">Key</div><div class="v">${esc(s.key)}</div></div>` : '',
+    s.duration ? `<div class="spec"><div class="k">Duration</div><div class="v">${esc(s.duration)}</div></div>` : '',
+    s.genre ? `<div class="spec"><div class="k">Genre</div><div class="v" style="font-family:var(--sans);font-size: var(--t-caption);">${esc(s.genre)}</div></div>` : ''
+  ].filter(Boolean);
+  const specsHtml = specItems.length ? `<div class="specs">${specItems.join('')}</div>` : '';
+
+  // ── v2 song page: hero (cover blown up as backdrop + small cover),
+  // tabs instead of stacked collapsibles. Same data, nothing new stored.
+  if (songTabFor !== s.id) { songTab = 'lyrics'; songTabFor = s.id; }
+  const hist = lyricsHistoryHtml;
+  const tabs = [
+    ['lyrics', 'Lyrics'],
+    ['meaning', 'Meaning'],
+    ['production', 'Production'],
+    ...(hist ? [['versions', 'Versions']] : []),
+    ['rights', 'Rights & links']
+  ];
+  if (!tabs.some(t => t[0] === songTab)) songTab = 'lyrics';
+
+  const metaBits = [
+    `<span class="sd-status st-${esc(s.status || 'draft')}">${songStatusLabel}</span>`,
+    s.vocal ? esc(s.vocal) : '',
+    s.bpm ? `${esc(s.bpm)} BPM` : '',
+    s.key ? esc(s.key) : ''
+  ].filter(Boolean).join('<span class="sd-dot">·</span>');
+
+  const details = [
+    ['Tempo', s.bpm ? s.bpm + ' BPM' : ''],
+    ['Key', s.key],
+    ['Duration', s.duration],
+    ['Vocal', s.vocal],
+    ['Genre', s.genre],
+    ['Stage', pipelineLabel(s.pipelineStatus)]
+  ].filter(r => r[1]).map(r => `<div class="sd-dl-row"><dt>${r[0]}</dt><dd>${esc(r[1])}</dd></div>`).join('');
+
+  const sunoCard = s.suno ? `<section class="sd-card">
+      <div class="sd-card-head"><h3>Suno style prompt</h3><button class="sd-copy" onclick="copySuno()" title="Copy">Copy</button></div>
+      <p class="sd-prompt">${esc(s.suno)}</p>
+    </section>` : '';
+  const sideHtml = `${sunoCard}
+    ${details ? `<section class="sd-card"><div class="sd-card-head"><h3>Song details</h3></div><dl class="sd-dl">${details}</dl></section>` : ''}`;
+
+  const empty = msg => `<p class="sd-empty">${msg}</p>`;
+  const block = (label, text, mono) => text ? `<section class="sd-block"><h4>${label}</h4><div class="sd-text ${mono ? 'mono' : ''}">${esc(text)}</div></section>` : '';
+
+  const panels = {
+    lyrics: `<div class="sd-lyrics-grid">
+        <div class="sd-lyrics-col">
+          ${s.lyrics ? `<div class="sd-lyrics">${formatLyricsV2(s.lyrics)}</div>` : empty('No lyrics yet.')}
+        </div>
+        <aside class="sd-side">${sideHtml}</aside>
+      </div>`,
+    meaning: `<div class="sd-read">${s.analysis ? `<div class="sd-meaning">${esc(s.analysis)}</div>` : empty('No analysis yet. Add it by editing the song.')}</div>`,
+    production: `<div class="sd-read">
+        ${block('Suno style prompt', s.suno, true)}
+        ${block('Suno negative prompt', s.sunoNegative, true)}
+        ${block('Instruments / arrangement', s.instruments)}
+        ${block('Production notes', s.production)}
+        ${block('Chord track', s.chords, true)}
+        ${!(s.suno || s.sunoNegative || s.instruments || s.production || s.chords) ? empty('No production notes yet.') : ''}
+      </div>`,
+    versions: `<div class="sd-read">${hist}</div>`,
+    rights: `<div class="sd-read">${rightsBody}${streamLinksHtml}${block('Cross-catalog echo', s.crossCatalogEcho)}</div>`
+  };
+
+  const eyebrow = s.album
+    ? `<button class="sd-eyebrow" onclick="showAlbumDetail('${jsAttr(s.album)}')">${esc(s.album)}<span class="sd-slash">/</span>Track ${String(albumTrackPos(s)).padStart(2, '0')}</button>`
+    : `<button class="sd-eyebrow" onclick="goHome()">Unsorted</button>`;
+
+  d.innerHTML = `
+  <div class="sd ${s.cover ? 'has-cover' : ''}" id="sdRoot">
+    ${s.cover ? '<div class="sd-backdrop" id="sdBackdrop"></div>' : ''}
+    <div class="sd-inner">
+      <header class="sd-hero">
+        ${s.cover ? `<img class="sd-cover" src="${s.cover}" alt="">` : ''}
+        <div class="sd-hero-text">
+          ${eyebrow}
+          <h1 class="sd-title">${esc(s.title || 'Untitled')}</h1>
+          <div class="sd-meta">${metaBits}</div>
+          <div class="sd-actions">
+            <button class="sd-btn primary" onclick="openPerfView()"><span aria-hidden="true">♪</span> Perform</button>
+            <button class="sd-btn desk" onclick="editSong()">Edit</button>
+            <div class="sd-more desk">
+              <button class="sd-btn icon" onclick="toggleSongMenu(event)" aria-label="More">•••</button>
+              <div class="sd-menu" id="sdMenu">
+                <button onclick="closeSongMenu();copyLyrics()">Copy lyrics</button>
+                <button onclick="closeSongMenu();printLyrics()">Print lyrics</button>
+                <button class="danger" onclick="closeSongMenu();deleteSong()">Delete song</button>
+              </div>
+            </div>
+          </div>
+        </div>
+      </header>
+      <nav class="sd-tabs" role="tablist">
+        ${tabs.map(([k, l]) => `<button type="button" role="tab" class="sd-tab ${k === songTab ? 'on' : ''}" onclick="setSongTabV2('${k}')">${l}</button>`).join('')}
+      </nav>
+      <div class="sd-panel">${panels[songTab]}</div>
+    </div>
+  </div>`;
+  if (s.cover) {
+    const bd = document.getElementById('sdBackdrop');
+    if (bd) bd.style.backgroundImage = `url("${String(s.cover).replace(/"/g, '%22')}")`;
+    applyAmbient(s);
+  }
+  syncMobileChrome();
+}
+
+// ── v2 song page helpers ──
+let songTab = 'lyrics', songTabFor = null;
+function setSongTabV2(tab) {
+  songTab = tab;
+  showDetail();
+}
+function toggleSongMenu(e) {
+  e.stopPropagation();
+  document.getElementById('sdMenu')?.classList.toggle('open');
+}
+function closeSongMenu() { document.getElementById('sdMenu')?.classList.remove('open'); }
+document.addEventListener('click', e => { if (!e.target.closest('.sd-more')) closeSongMenu(); });
+
+// Average colour of the cover, used as a faint tint behind the page.
+const ambientCache = new Map();
+function applyAmbient(s) {
+  const root = document.getElementById('sdRoot');
+  if (!root) return;
+  const set = rgb => { root.style.setProperty('--amb', rgb); };
+  if (ambientCache.has(s.id)) { set(ambientCache.get(s.id)); return; }
+  const img = new Image();
+  img.crossOrigin = 'anonymous';
+  img.onload = () => {
+    try {
+      const c = document.createElement('canvas'); c.width = c.height = 24;
+      const x = c.getContext('2d', { willReadFrequently: true });
+      x.drawImage(img, 0, 0, 24, 24);
+      const px = x.getImageData(0, 0, 24, 24).data;
+      let r = 0, g = 0, b = 0, w = 0;
+      for (let i = 0; i < px.length; i += 4) {
+        // Weight saturated, mid-bright pixels so black backgrounds don't win.
+        const mx = Math.max(px[i], px[i+1], px[i+2]), mn = Math.min(px[i], px[i+1], px[i+2]);
+        const wt = (mx - mn + 8) * (mx > 30 ? 1 : 0.1);
+        r += px[i] * wt; g += px[i+1] * wt; b += px[i+2] * wt; w += wt;
+      }
+      const rgb = `${Math.round(r/w)}, ${Math.round(g/w)}, ${Math.round(b/w)}`;
+      ambientCache.set(s.id, rgb);
+      if (currentId === s.id) set(rgb);
+    } catch (err) { /* cross-origin cover: no tint */ }
+  };
+  img.src = s.coverThumb || s.cover;
+}
+
+// Lyrics as sections: a line that is only [Tag] becomes a gold label.
+function formatLyricsV2(txt) {
+  return String(txt).split('\n').map(line => {
+    const t = line.trim();
+    const m = t.match(/^\[([^\]]+)\]$/);
+    if (m) return `<div class="sd-sec">${esc(m[1])}</div>`;
+    if (!t) return '<div class="sd-gap"></div>';
+    return `<div class="sd-line">${esc(line).replace(/\[([^\]]+)\]/g, '<span class="tag">[$1]</span>')}</div>`;
+  }).join('');
+}
+
+function formatLyrics(txt) {
+  return esc(txt).replace(/\[([^\]]+)\]/g, '<span class="tag">[$1]</span>');
+}
+
+// ── STREAMING LINKS ────────────────────────────────────────────────
+const PLATFORMS = [
+  { key:'spotify', name:'Spotify', color:'#1DB954', icon:'<svg viewBox="0 0 24 24" fill="currentColor"><path d="M12 0C5.4 0 0 5.4 0 12s5.4 12 12 12 12-5.4 12-12S18.66 0 12 0zm5.5 17.3c-.22.36-.68.46-1.03.24-2.82-1.72-6.36-2.1-10.54-1.15-.4.1-.8-.16-.9-.56-.1-.4.16-.8.57-.9 4.56-1.04 8.48-.6 11.65 1.33.36.22.46.68.25 1.04zm1.47-3.27c-.28.44-.86.58-1.3.3-3.23-1.98-8.15-2.56-11.96-1.4-.5.14-1.02-.13-1.17-.62-.14-.5.13-1.02.63-1.17 4.36-1.32 9.78-.68 13.5 1.6.43.27.57.86.3 1.3zm.13-3.4C15.16 8.3 8.9 8.08 5.27 9.18c-.6.18-1.23-.16-1.4-.76-.18-.6.16-1.23.76-1.4 4.16-1.27 11.07-1.02 15.44 1.57.54.32.72 1.02.4 1.56-.32.54-1.02.72-1.56.4z"/></svg>' },
+  { key:'apple', name:'Apple Music', color:'#FA243C', icon:'<svg viewBox="0 0 24 24" fill="currentColor"><path d="M23.99 6.12c0-.5 0-1-.02-1.5-.02-.42-.06-.85-.14-1.27a4.3 4.3 0 0 0-.4-1.2A4.07 4.07 0 0 0 21.86.37 4.3 4.3 0 0 0 20.66.1c-.42-.07-.85-.1-1.27-.12C18.9 0 18.4 0 17.9 0H6.1c-.5 0-1 0-1.5.02-.42.02-.85.05-1.27.12-.4.07-.8.18-1.18.36A4.07 4.07 0 0 0 .37 2.16c-.18.38-.3.78-.36 1.2-.08.4-.12.84-.14 1.26C-.01 5.12 0 5.62 0 6.12v11.76c0 .5 0 1 .02 1.5.02.42.06.85.14 1.27.07.42.2.82.36 1.2a4.07 4.07 0 0 0 1.79 1.79c.38.18.78.3 1.18.36.42.08.85.12 1.27.14.5.02 1 .02 1.5.02h11.8c.5 0 1 0 1.5-.02.42-.02.85-.06 1.27-.14.42-.07.82-.2 1.2-.36a4.07 4.07 0 0 0 1.79-1.79c.18-.38.3-.78.36-1.2.08-.42.12-.85.14-1.27.02-.5.02-1 .02-1.5V6.12zM17.3 9.5v6.06c0 .4 0 .77-.04 1.16a2.4 2.4 0 0 1-.3 1.04c-.24.42-.6.74-1.04.92-.43.18-.9.22-1.36.13a1.97 1.97 0 0 1-1.5-1.95c.02-.9.66-1.66 1.54-1.84.27-.05.55-.06.82-.11.3-.05.52-.2.66-.48.1-.2.13-.4.13-.62V9.07c0-.36-.16-.5-.5-.43l-4.6.93c-.3.06-.42.2-.42.52v6.9c0 .4-.02.78-.1 1.17a2.4 2.4 0 0 1-.92 1.5c-.4.3-.86.45-1.36.5-.5.05-1 0-1.46-.22a1.96 1.96 0 0 1-1.1-1.7c-.04-.9.56-1.7 1.43-1.93.28-.07.57-.08.85-.13.3-.06.5-.22.62-.5.08-.18.1-.37.1-.56V7.8c0-.5.22-.78.7-.88l5.96-1.2c.13-.03.26-.04.4-.04.36 0 .55.2.55.6V9.5z"/></svg>' },
+  { key:'youtube', name:'YouTube', color:'#FF0000', icon:'<svg viewBox="0 0 24 24" fill="currentColor"><path d="M23.5 6.2a3 3 0 0 0-2.12-2.13C19.5 3.55 12 3.55 12 3.55s-7.5 0-9.38.52A3 3 0 0 0 .5 6.2C0 8.07 0 12 0 12s0 3.93.5 5.8a3 3 0 0 0 2.12 2.13c1.88.52 9.38.52 9.38.52s7.5 0 9.38-.52a3 3 0 0 0 2.12-2.13C24 15.93 24 12 24 12s0-3.93-.5-5.8zM9.6 15.6V8.4l6.2 3.6-6.2 3.6z"/></svg>' },
+  { key:'soundcloud', name:'SoundCloud', color:'#FF5500', icon:'<svg viewBox="0 0 24 24" fill="currentColor"><path d="M1.18 12.3c-.07 0-.12.05-.13.12l-.18 1.78.18 1.74c.01.07.06.12.13.12.06 0 .12-.05.12-.12l.2-1.74-.2-1.78c0-.07-.06-.12-.12-.12zm1.04-.96c-.08 0-.14.06-.14.14l-.23 2.72.23 2.64c0 .08.06.14.14.14.07 0 .13-.06.14-.14l.26-2.64-.26-2.72c-.01-.08-.07-.14-.14-.14zm9.5-3.1c-.3 0-.58.06-.84.16-.18-2.02-1.87-3.6-3.94-3.6-.5 0-1 .1-1.43.27-.17.07-.21.13-.22.26v9.9c0 .14.1.25.24.26h6.19c1.23 0 2.23-1 2.23-2.24 0-1.23-1-2.23-2.23-2.23zM4.2 10.55c-.08 0-.15.07-.16.16l-.2 3.35.2 3.24c.01.09.08.16.16.16.09 0 .16-.07.16-.16l.23-3.24-.23-3.35c0-.09-.07-.16-.16-.16zm1.05-.5c-.1 0-.17.08-.18.18l-.18 3.83.18 3.7c0 .1.08.18.18.18.1 0 .17-.08.18-.18l.2-3.7-.2-3.83c-.01-.1-.08-.18-.18-.18zm1.06-.35c-.1 0-.2.09-.2.2l-.17 4.16.17 3.97c0 .12.1.2.2.2.12 0 .2-.08.21-.2l.2-3.97-.2-4.16c0-.11-.09-.2-.2-.2zM3.15 11.6c-.07 0-.13.06-.14.13l-.23 2.38.23 2.3c0 .08.07.13.14.13.06 0 .12-.05.13-.13l.26-2.3-.26-2.38c-.01-.07-.07-.13-.13-.13z"/></svg>' },
+  { key:'deezer', name:'Deezer', color:'#A238FF', icon:'<svg viewBox="0 0 24 24" fill="currentColor"><path d="M18.81 4.16h5.07v3.3h-5.07v-3.3zM18.81 8.42h5.07v3.3h-5.07v-3.3zm0 4.27h5.07v3.3h-5.07v-3.3zm0 4.26h5.07v3.3h-5.07v-3.3zm-6.27 0h5.07v3.3h-5.07v-3.3zm-6.27 0h5.07v3.3H6.27v-3.3zM0 16.95h5.07v3.3H0v-3.3zm6.27-4.26h5.07v3.3H6.27v-3.3zm6.27 0h5.07v3.3h-5.07v-3.3z"/></svg>' }
+];
+
+function renderStreamLinks(s) {
+  const links = PLATFORMS.map(p => ({ ...p, url: safeExternalUrl(s[p.key]) })).filter(p => p.url);
+  if (!links.length) return '';
+  let html = '<div class="stream-links">';
+  links.forEach(p => { html += `<a class="stream-link" href="${escAttr(p.url)}" target="_blank" rel="noopener"><span style="color:${p.color}">${p.icon}</span>${p.name}</a>`; });
+  html += '</div>';
+  return html;
+}
+
+// ── LYRIC ACTIONS ──────────────────────────────────────────────────
+function copyLyrics() {
+  const s = catalog.find(x => x.id === currentId);
+  if (!s || !s.lyrics) return;
+  const text = (s.title ? s.title + '\n\n' : '') + s.lyrics;
+  navigator.clipboard.writeText(text).then(() => {
+    const btn = document.querySelector('.lyric-actions .mini-btn');
+    if (btn) { btn.textContent = 'Copied!'; btn.classList.add('done'); setTimeout(() => { btn.textContent='Copy lyrics'; btn.classList.remove('done'); }, 1800); }
+    else showToast('Lyrics copied', 'success');
+  });
+}
+
+function printLyrics() {
+  const s = catalog.find(x => x.id === currentId);
+  if (!s || !s.lyrics) return;
+  const w = window.open('', '_blank');
+  if (!w) { showToast('Allow pop-ups to print lyrics', 'error'); return; }
+  const safeTitle = esc(s.title || 'Untitled');
+  const safeLyrics = esc(s.lyrics);
+  w.document.write(`<!DOCTYPE html><html><head><title>${safeTitle}</title>
+    <style>
+      @media print { @page { margin: 1cm 1.5cm; } }
+      html, body { margin:0; padding:0; }
+      body { font-family: Georgia, serif; color:#111; line-height:1.7; }
+      .sheet { max-width:620px; margin:0 auto; padding:8px 24px 24px; text-align:center; }
+      h1 { font-size: 28px; margin:0 0 6px; letter-spacing:0.02em; }
+      .sub { color:#777; font-size: 13px; margin-bottom:24px; text-transform:uppercase; letter-spacing:0.1em; }
+      pre { font-family: Georgia, serif; font-size: 15px; white-space:pre-wrap; line-height:1.85; text-align:center; margin:0; }
+      .tag { color:#b5483d; font-weight:600; font-size: 13px; }
+    </style></head><body>
+    <div class="sheet">
+      <h1>${safeTitle}</h1>
+      <div class="sub">${esc(s.vocal||'')}${s.key?' \u00b7 '+esc(s.key):''}${s.bpm?' \u00b7 '+esc(s.bpm)+' BPM':''}</div>
+      <pre>${safeLyrics.replace(/\[([^\]]+)\]/g, '<span class="tag">[$1]</span>')}</pre>
+    </div></body></html>`);
+  w.document.close();
+  setTimeout(() => { w.print(); }, 250);
+}
+
+function mp3Placeholder() { showToast('MP3 upload coming in the cloud version', 'success'); }
+
+// ── EDIT FORM ──────────────────────────────────────────────────────
+function newSong(album) {
+  if (!confirmDiscard()) return;
+  pendingCover = null;
+  editBuffer = { id: uid(), title:'', vocal:'Intimate female', status:'draft', pipelineStatus:'idea', album: album || '', bpm:'', key:'', duration:'', genre:'', lyrics:'', suno:'', sunoNegative:'', production:'', instruments:'', chords:'', analysis:'', cover:'', coverThumb:'', spotify:'', apple:'', youtube:'', soundcloud:'', deezer:'', audioName:'', credits:[], sokojStatus:'not-filed', vocalistMasterPct:'', crossCatalogEcho:'', lyricsHistory:[], trackNumber: null, perfSheet:'', createdAt: Date.now() };
+  currentId = editBuffer.id;
+  isEditing = true;
+  showEditForm(editBuffer);
+  renderSidebar();
+}
+
+function editSong() {
+  const s = catalog.find(x => x.id === currentId);
+  if (!s) return;
+  pendingCover = null;
+  editBuffer = { ...s, _prevLyrics: s.lyrics || '' };
+  isEditing = true;
+  showEditForm(editBuffer);
+}
+
+function creditsToText(credits) {
+  return (credits || []).map(c => c.role ? `${c.name} — ${c.role}` : c.name).join('\n');
+}
+function textToCredits(text) {
+  return text.split('\n').map(l => l.trim()).filter(Boolean).map(l => {
+    const idx = l.indexOf('—');
+    if (idx === -1) return { name: l, role: '' };
+    return { name: l.slice(0, idx).trim(), role: l.slice(idx + 1).trim() };
+  });
+}
+
+function uniqueOptions(values) {
+  const seen = new Set();
+  values.forEach(v => { if (v && v.trim()) seen.add(v.trim()); });
+  return Array.from(seen).sort((a, b) => a.localeCompare(b)).map(v => `<option value="${escAttr(v)}">`).join('');
+}
+
+function showEditForm(s) {
+  document.getElementById('detail').innerHTML = `
+  <div class="detail-inner">
+    <div class="form-grid">
+      <div class="field"><label>Title</label><input id="f_title" type="text" value="${escAttr(s.title)}" placeholder="Song title"></div>
+      <div class="field"><label>Vocal mode</label>
+        <div class="seg" id="f_vocal" data-value="${escAttr(s.vocal||'Intimate female')}">
+          <button class="${(s.vocal||'Intimate female')==='Intimate female'?'on':''}" onclick="seg(this,'Intimate female')">Intimate female</button>
+          <button class="${s.vocal==='Male'?'on':''}" onclick="seg(this,'Male')">Male</button>
+        </div>
+      </div>
+      <div class="field"><label>Status</label>
+        <div class="seg" id="f_status" data-value="${escAttr(s.status||'draft')}">
+          <button class="${(s.status||'draft')==='draft'?'on':''}" onclick="seg(this,'draft')">Draft</button>
+          <button class="${s.status==='production'?'on':''}" onclick="seg(this,'production')">In production</button>
+          <button class="${s.status==='final'?'on':''}" onclick="seg(this,'final')">Final</button>
+        </div>
+      </div>
+      <div class="field"><label>Pipeline status</label>
+        <select id="f_pipeline">
+          ${PIPELINE_STAGES.map(p => `<option value="${p.key}" ${(s.pipelineStatus||'idea')===p.key?'selected':''}>${p.label}</option>`).join('')}
+        </select>
+      </div>
+      <div class="row2">
+        <div class="field"><label>Album / series</label><input id="f_album" type="text" list="albumOptions" value="${escAttr(s.album)}" placeholder="e.g. First Sin"><datalist id="albumOptions">${uniqueOptions(catalog.map(x => x.album))}</datalist></div>
+        <div class="field"><label>Genre / direction</label><input id="f_genre" type="text" list="genreOptions" value="${escAttr(s.genre)}" placeholder="e.g. Dark pop"><datalist id="genreOptions">${uniqueOptions(catalog.map(x => x.genre))}</datalist></div>
+      </div>
+      <div class="row3">
+        <div class="field"><label>BPM</label><input id="f_bpm" type="text" value="${escAttr(s.bpm)}" placeholder="e.g. 55"></div>
+        <div class="field"><label>Song key</label><input id="f_key" type="text" value="${escAttr(s.key)}" placeholder="e.g. A minor"></div>
+        <div class="field"><label>Duration</label><input id="f_duration" type="text" value="${escAttr(s.duration)}" placeholder="e.g. 3:45"></div>
+      </div>
+      <div class="field"><label>Lyrics</label><textarea id="f_lyrics" class="lyric-area" placeholder="[Verse 1]&#10;...">${esc(s.lyrics)}</textarea></div>
+      <div class="field"><label>Chord track</label><textarea id="f_chords" class="mono-area" rows="3" placeholder="Am - F - C - G">${esc(s.chords)}</textarea></div>
+      <div class="field"><label>Instruments / arrangement</label><textarea id="f_instruments" rows="3" placeholder="Piano (lead), strings...">${esc(s.instruments)}</textarea></div>
+      <div class="field"><label>Suno style prompt</label><textarea id="f_suno" class="mono-area" rows="3" placeholder="Intimate female vocal, dark pop, 55 BPM...">${esc(s.suno)}</textarea></div>
+      <div class="field"><label>Suno negative prompt</label><textarea id="f_suno_neg" class="mono-area" rows="2" placeholder="What to avoid: e.g. no rap, no male backing vocals...">${esc(s.sunoNegative)}</textarea></div>
+      <div class="field"><label>Production notes</label><textarea id="f_production" rows="4" placeholder="Arrangement, mixing notes...">${esc(s.production)}</textarea></div>
+      <div class="field"><label>Credits (one per line: Name — Role)</label><textarea id="f_credits" rows="3" placeholder="Elise — Vocals&#10;Milos — Production">${esc(creditsToText(s.credits))}</textarea></div>
+      <div class="row2">
+        <div class="field"><label>SOKOJ status</label>
+          <div class="seg" id="f_sokoj" data-value="${escAttr(s.sokojStatus||'not-filed')}">
+            <button class="${(s.sokojStatus||'not-filed')==='not-filed'?'on':''}" onclick="seg(this,'not-filed')">Not filed</button>
+            <button class="${s.sokojStatus==='filed'?'on':''}" onclick="seg(this,'filed')">Filed</button>
+          </div>
+        </div>
+        <div class="field"><label>Vocalist master % (override, blank = album default)</label><input id="f_masterpct" type="number" step="0.1" value="${escAttr(s.vocalistMasterPct)}"></div>
+      </div>
+      <div class="field"><label>Cross-catalog echo</label><textarea id="f_echo" rows="2" placeholder="This image/phrase also appears in...">${esc(s.crossCatalogEcho)}</textarea></div>
+      <div class="field"><label>Analysis</label><textarea id="f_analysis" rows="6" placeholder="Analysis of lyrics and music...">${esc(s.analysis)}</textarea></div>
+      <div class="field">
+        <label>Cover photo</label>
+        <div class="cover-upload-row">
+          <div id="coverPreviewWrap">${s.cover ? `<img id="coverPreview" class="cover-preview" src="${s.cover}">` : `<div id="coverPreview" class="cover-preview-empty">No image</div>`}</div>
+          <div style="display:flex;flex-direction:column;gap: var(--s2);">
+            <input type="file" id="f_cover_file" accept="image/*" onchange="handleCoverUpload(event)" style="font-size: var(--t-caption);color:var(--text-dim);">
+            ${s.cover ? `<button class="btn" style="flex:0;" onclick="removeCover()">Remove image</button>` : ''}
+          </div>
+        </div>
+      </div>
+      <div class="field">
+        <label>Streaming links</label>
+        <div style="display:flex;flex-direction:column;gap: var(--s2);">
+          <input id="f_spotify" type="text" value="${escAttr(s.spotify)}" placeholder="Spotify URL">
+          <input id="f_apple" type="text" value="${escAttr(s.apple)}" placeholder="Apple Music URL">
+          <input id="f_youtube" type="text" value="${escAttr(s.youtube)}" placeholder="YouTube URL">
+          <input id="f_soundcloud" type="text" value="${escAttr(s.soundcloud)}" placeholder="SoundCloud URL">
+          <input id="f_deezer" type="text" value="${escAttr(s.deezer)}" placeholder="Deezer URL">
+        </div>
+      </div>
+      <div class="form-foot">
+        <button class="btn btn-primary" onclick="saveSong()">Save</button>
+        <button class="btn" onclick="cancelEdit()">Cancel</button>
+      </div>
+    </div>
+  </div>`;
+  syncMobileChrome();
+}
+
+let pendingCover = null;
+function handleCoverUpload(e) {
+  const file = e.target.files[0];
+  if (!file) return;
+  const reader = new FileReader();
+  reader.onload = ev => {
+    pendingCover = ev.target.result;
+    document.getElementById('coverPreviewWrap').innerHTML = `<img id="coverPreview" class="cover-preview" src="${pendingCover}">`;
+  };
+  reader.readAsDataURL(file);
+}
+
+function removeCover() {
+  pendingCover = '';
+  document.getElementById('coverPreviewWrap').innerHTML = `<div id="coverPreview" class="cover-preview-empty">No image</div>`;
+}
+
+async function saveSong() {
+  if (!editBuffer) return;
+  editBuffer.title = val('f_title');
+  editBuffer.vocal = document.getElementById('f_vocal').dataset.value || 'Intimate female';
+  editBuffer.status = document.getElementById('f_status').dataset.value || 'draft';
+  editBuffer.album = val('f_album');
+  editBuffer.bpm = val('f_bpm');
+  editBuffer.key = val('f_key');
+  editBuffer.genre = val('f_genre');
+  editBuffer.lyrics = val('f_lyrics');
+  editBuffer.chords = val('f_chords');
+  editBuffer.instruments = val('f_instruments');
+  editBuffer.suno = val('f_suno');
+  editBuffer.production = val('f_production');
+  editBuffer.analysis = val('f_analysis');
+  try {
+    editBuffer.spotify = normalizeHttpsUrl(val('f_spotify'), 'Spotify URL');
+    editBuffer.apple = normalizeHttpsUrl(val('f_apple'), 'Apple Music URL');
+    editBuffer.youtube = normalizeHttpsUrl(val('f_youtube'), 'YouTube URL');
+    editBuffer.soundcloud = normalizeHttpsUrl(val('f_soundcloud'), 'SoundCloud URL');
+    editBuffer.deezer = normalizeHttpsUrl(val('f_deezer'), 'Deezer URL');
+  } catch (e) { showToast(e.message, 'error'); return; }
+  editBuffer.pipelineStatus = val('f_pipeline') || 'idea';
+  editBuffer.duration = val('f_duration');
+  editBuffer.sunoNegative = val('f_suno_neg');
+  editBuffer.credits = textToCredits(val('f_credits'));
+  editBuffer.sokojStatus = document.getElementById('f_sokoj').dataset.value || 'not-filed';
+  const masterVal = val('f_masterpct');
+  editBuffer.vocalistMasterPct = masterVal === '' ? '' : parseFloat(masterVal);
+  editBuffer.crossCatalogEcho = val('f_echo');
+  if (pendingCover !== null) {
+    editBuffer.cover = pendingCover ? await compressImage(pendingCover) : '';
+    editBuffer.coverThumb = pendingCover ? await compressImage(pendingCover, COVER_THUMB_SIZE, 0.72) : '';
+    pendingCover = null;
+  }
+  if (!editBuffer.title.trim()) editBuffer.title = 'Untitled';
+  const dup = findDuplicate(editBuffer.lyrics, editBuffer.id);
+  if (dup) {
+    if (!confirm(`These lyrics already exist in the catalog as "${dup.title || 'Untitled'}". Save anyway?`)) return;
+  }
+  if (editBuffer._prevLyrics !== undefined && editBuffer._prevLyrics !== editBuffer.lyrics && editBuffer._prevLyrics.trim()) {
+    // Capped: a Firestore document is limited to 1 MiB and unbounded history
+    // would eventually make the song unsaveable.
+    editBuffer.lyricsHistory = [...(editBuffer.lyricsHistory || []), { text: editBuffer._prevLyrics, timestamp: Date.now() }].slice(-LYRICS_HISTORY_MAX);
+  }
+  delete editBuffer._prevLyrics;
+  editBuffer.updatedAt = Date.now();
+  if (!editBuffer.createdAt) editBuffer.createdAt = Date.now();
+  try {
+    const { id, ...data } = editBuffer;
+    showToast('Saving\u2026', 'success');
+    await writeToFirestore(id, data);
+    currentId = id;
+    isEditing = false;
+    editBuffer = null;
+    showToast('Saved \u2713', 'success');
+  } catch(e) { showToast('Save failed \u2014 check connection', 'error'); }
+}
+
+function cancelEdit() {
+  editBuffer = null; pendingCover = null; isEditing = false;
+  const stillExists = catalog.find(x => x.id === currentId);
+  if (!stillExists) currentId = catalog.length ? catalog[0].id : null;
+  if (currentId) showDetail(); else showHome();
+  renderSidebar();
+}
+
+async function deleteSong() {
+  const s = catalog.find(x => x.id === currentId);
+  if (!s) return;
+  if (!confirm(`Delete "${s.title || 'Untitled'}"? This cannot be undone.`)) return;
+  try {
+    await removeFromFirestore(currentId);
+    currentId = null; showHome();
+    showToast('Song deleted', 'success');
+  } catch(e) { showToast('Delete failed \u2014 check connection', 'error'); }
+}
+
+// ── IMPORT / EXPORT ────────────────────────────────────────────────
+function openImport() { document.getElementById('importModal').classList.add('visible'); }
+function closeImport() { document.getElementById('importModal').classList.remove('visible'); document.getElementById('importText').value=''; }
+
+async function doImport() {
+  const txt = document.getElementById('importText').value.trim();
+  if (!txt) return;
+
+  // Parsing the backup and writing it are separate failures and deserve
+  // separate messages — a Firestore error is not a malformed backup.
+  let data, importedAlbums;
+  try {
+    const parsed = JSON.parse(txt);
+    if (Array.isArray(parsed)) {
+      data = parsed;
+      importedAlbums = [];
+    } else if (parsed && Array.isArray(parsed.songs)) {
+      data = parsed.songs;
+      importedAlbums = Array.isArray(parsed.albums) ? parsed.albums : [];
+    } else {
+      throw new Error('Unsupported backup format');
+    }
+  } catch (e) {
+    showToast('Import failed — the text is not a valid catalog backup', 'error');
+    return;
+  }
+
+  let written = 0;
+  try {
+
+    // Duplicate check: compare each imported song's lyrics against the
+    // EXISTING catalog (a song updating itself by matching id is not a duplicate).
+    const dupPairs = data
+      .map(s => ({ imported: s, existing: findDuplicate(s.lyrics, s.id) }))
+      .filter(p => p.existing);
+    if (dupPairs.length) {
+      const names = dupPairs.map(p => `"${p.imported.title || 'Untitled'}" matches existing "${p.existing.title || 'Untitled'}"`).join('; ');
+      if (!confirm(`${dupPairs.length} song${dupPairs.length!==1?'s':''} in this import already exist in the catalog with the same lyrics: ${names}.\n\nImport anyway?`)) return;
+    }
+
+    const preparedSongs = data.map(s => {
+      const id = s.id || uid();
+      return { id, clean: {
+        title:s.title||'', vocal:s.vocal||'Intimate female', status:s.status||'draft',
+        pipelineStatus:s.pipelineStatus||'idea', duration:s.duration||'',
+        album:s.album||'', bpm:s.bpm||'', key:s.key||'', genre:s.genre||'',
+        lyrics:s.lyrics||'', suno:s.suno||'', sunoNegative:s.sunoNegative||'', production:s.production||'',
+        instruments:s.instruments||'', chords:s.chords||'', analysis:s.analysis||'', cover:s.cover||'', coverThumb:s.coverThumb||'',
+        spotify:safeExternalUrl(s.spotify), apple:safeExternalUrl(s.apple), youtube:safeExternalUrl(s.youtube),
+        soundcloud:safeExternalUrl(s.soundcloud), deezer:safeExternalUrl(s.deezer), audioName:s.audioName||'',
+        credits:s.credits||[], sokojStatus:s.sokojStatus||'not-filed',
+        vocalistMasterPct:s.vocalistMasterPct!=null?s.vocalistMasterPct:'', crossCatalogEcho:s.crossCatalogEcho||'',
+        lyricsHistory:(s.lyricsHistory||[]).slice(-LYRICS_HISTORY_MAX), trackNumber:s.trackNumber!=null?s.trackNumber:null,
+        perfSheet:s.perfSheet||'',
+        createdAt:s.createdAt||Date.now(), updatedAt:Date.now()
+      }};
+    });
+    const preparedAlbums = importedAlbums
+      .filter(a => a && String(a.name || '').trim())
+      .map(({ id, ...album }) => ({ ...album, name: String(album.name).trim(), referenceSheetUrl: safeExternalUrl(album.referenceSheetUrl) }));
+
+    // Oversized covers are shrunk here \u2014 an uncompressed one can push the
+    // song past Firestore's 1 MiB document limit and fail the whole import.
+    for (const { clean } of preparedSongs) {
+      if (typeof clean.cover === 'string' && clean.cover.length > COVER_RECOMPRESS_OVER) {
+        clean.cover = await compressImage(clean.cover);
+      }
+    }
+
+    // Merge: add new songs, update existing ones by id. Nothing already
+    // in the catalog is ever deleted by an import.
+    showToast(`Adding ${preparedSongs.length} song${preparedSongs.length!==1?'s':''}\u2026`, 'success');
+    for (const { id, clean } of preparedSongs) { await writeToFirestore(id, clean); written++; }
+    for (const album of preparedAlbums) await writeAlbumToFirestore(album.name, album);
+
+    closeImport();
+    showToast(`Added ${preparedSongs.length} song${preparedSongs.length!==1?'s':''} \u2713`, 'success');
+  } catch(e) {
+    // An import is written song by song, so say how far it got.
+    const where = written ? ` after ${written} song${written!==1?'s':''}` : '';
+    showToast(`Import failed${where}: ` + (e.code || e.message || 'check connection'), 'error');
+  }
+}
+
+function openExport() {
+  const exportData = {
+    version: 2,
+    exportedAt: new Date().toISOString(),
+    songs: catalog,
+    albums: albumsData.map(({ id, ...album }) => album)
+  };
+  document.getElementById('exportText').value = JSON.stringify(exportData, null, 2);
+  document.getElementById('exportModal').classList.add('visible');
+}
+function closeExport() { document.getElementById('exportModal').classList.remove('visible'); }
+function copyExport() {
+  navigator.clipboard.writeText(document.getElementById('exportText').value).then(() => showToast('Copied to clipboard', 'success'));
+}
+
+function copySuno() {
+  const s = catalog.find(x => x.id === currentId);
+  if (!s || !s.suno) return;
+  navigator.clipboard.writeText(s.suno).then(() => {
+    const btn = document.querySelector('.copy-btn, .sd-copy');
+    if (btn) { btn.textContent = 'Copied!'; btn.classList.add('copied'); setTimeout(() => { btn.textContent='Copy'; btn.classList.remove('copied'); }, 1800); }
+  });
+}
+
+// ── UTILS ──────────────────────────────────────────────────────────
+function val(id) { const el = document.getElementById(id); return el ? el.value : ''; }
+function esc(str) { return String(str==null?'':str).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;'); }
+function escAttr(str) { return esc(str).replace(/"/g,'&quot;'); }
+function jsAttr(str) { return escAttr(String(str==null?'':str).replace(/\\/g,'\\\\').replace(/'/g,"\\'")); }
+
+let toastTimer;
+function showToast(msg, type='success') {
+  const t = document.getElementById('toast');
+  t.textContent = msg; t.className = `toast ${type} visible`;
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => { t.className='toast'; }, 2600);
+}
+
+// ── KEYBOARD ───────────────────────────────────────────────────────
+document.addEventListener('keydown', e => {
+  if (e.key === 'Escape') {
+    if (document.getElementById('importModal').classList.contains('visible')) { closeImport(); return; }
+    if (document.getElementById('exportModal').classList.contains('visible')) { closeExport(); return; }
+    if (isEditingAlbum) { cancelAlbumEdit(); return; }
+    if (isEditing) { cancelEdit(); return; }
+    if (perfIsOpen()) { goBack(); return; }
+    if (document.getElementById('mobileMoreMenu').classList.contains('visible')) { closeMobileMore(); return; }
+  }
+  if (e.code === 'Space' && perfIsOpen() && !isEditingPerf && !e.target.closest('input, textarea, [contenteditable]') && document.getElementById('perfPlayBtn')) {
+    e.preventDefault(); perfTogglePlay(); return;
+  }
+  if ((e.metaKey||e.ctrlKey) && e.key==='s' && isEditing) { e.preventDefault(); saveSong(); }
+  if ((e.metaKey||e.ctrlKey) && e.key==='n' && !isEditing) { e.preventDefault(); newSong(); }
+});
+
+// ── FIREBASE AUTH LOGIN ────────────────────────────────────────────
+async function checkPass() {
+  const email = document.getElementById('gateEmail').value.trim();
+  const pass = document.getElementById('gateInput').value;
+  const err = document.getElementById('gateError');
+  if (!email || !pass) { err.textContent = 'Enter email and password'; return; }
+  err.textContent = '';
+  try {
+    await signInWithEmailAndPassword(auth, email, pass);
+    document.getElementById('gateInput').value = '';
+  } catch (e) {
+    err.textContent = 'Wrong email or password';
+    document.getElementById('gateInput').value = '';
+    setTimeout(() => { err.textContent = ''; }, 2500);
+  }
+}
+
+async function signOutNow() {
+  if (!confirmDiscard()) return;
+  try {
+    // Detach before signing out, or the listeners fire permission-denied
+    // on the way down.
+    stopFirestore();
+    await signOut(auth);
+    catalog = []; albumsData = [];
+    currentId = null; currentAlbumName = null; filterAlbum = '';
+    closePerfView();
+    showHome();
+    renderSidebar();
+  } catch (e) { showToast('Sign out failed: ' + (e.code || e.message), 'error'); }
+}
+
+// ── SEGMENTED CONTROL ──────────────────────────────────────────────
+function seg(btn, v) {
+  const c = btn.parentElement;
+  c.dataset.value = v;
+  [...c.querySelectorAll('button')].forEach(b => b.classList.toggle('on', b === btn));
+}
+
+// ── SIDEBAR QUICK FILTERS (status + vocal, merged into one chip row) ─
+function quickFilter(kind, value) {
+  if (kind === 'all') { filterVocal = ''; filterStatus = ''; }
+  else if (kind === 'status') { filterStatus = (!value || filterStatus === value) ? '' : value; }
+  else if (kind === 'vocal') { filterVocal = (!value || filterVocal === value) ? '' : value; }
+  renderQuickFilters();
+  renderSidebar();
+}
+
+function renderQuickFilters() {
+  const el = document.getElementById('quickFilters');
+  if (!el) return;
+  el.querySelectorAll('.chip').forEach(btn => {
+    const kind = btn.dataset.kind;
+    const active = kind === 'status'
+      ? filterStatus === (btn.dataset.value || '')
+      : filterVocal === (btn.dataset.value || '');
+    btn.classList.toggle('on', active);
+  });
+}
+
+// ── MOBILE CHROME (two screens: List = .sidebar, Detail = .detail) ──
+// Which screen is showing, and what the floating bar offers, both follow
+// the same state the rest of the app already tracks -- there's no separate
+// "current mobile screen" variable to keep in sync.
+function isDetailScreenActive() {
+  return !!(currentId || currentAlbumName || isEditing || isEditingAlbum || perfIsOpen());
+}
+
+function syncMobileChrome() {
+  document.body.classList.toggle('mobile-detail', isDetailScreenActive());
+  renderMobileBar();
+}
+
+function renderMobileBar() {
+  const bar = document.getElementById('mobileBar');
+  if (!bar) return;
+  if (perfIsOpen() || isEditing || isEditingAlbum) {
+    bar.classList.remove('visible');
+    bar.innerHTML = '';
+    return;
+  }
+  if (currentId) {
+    bar.classList.add('visible');
+    bar.innerHTML = `
+      <button type="button" class="mobile-bar-action" onclick="copyLyrics()">Copy lyrics</button>
+      <button type="button" class="mobile-bar-action" onclick="editSong()">Edit</button>
+      <button type="button" class="mobile-bar-icon" onclick="openMobileMore()" aria-label="More">&#8942;</button>`;
+  } else if (currentAlbumName) {
+    // Album detail has its own header actions; the brief only specifies
+    // bar content for the List and (song) Detail screens.
+    bar.classList.remove('visible');
+    bar.innerHTML = '';
+  } else {
+    bar.classList.add('visible');
+    bar.innerHTML = `
+      <button type="button" class="mobile-bar-icon" onclick="focusMobileSearch()" aria-label="Search">${ICON_SEARCH}</button>
+      <button type="button" class="mobile-bar-primary" onclick="newSong()">+ New song</button>
+      <button type="button" class="mobile-bar-icon" onclick="openMobileMore()" aria-label="More">&#8942;</button>`;
+  }
+}
+
+function focusMobileSearch() {
+  const el = document.getElementById('search');
+  if (!el) return;
+  // The list screen scrolls as a whole on phones, so bring search back first.
+  const sb = document.querySelector('.sidebar');
+  if (sb) sb.scrollTo({ top: 0, behavior: 'smooth' });
+  el.focus({ preventScroll: true });
+}
+
+function openMobileMore() {
+  const body = document.getElementById('mobileMoreMenuBody');
+  if (currentId) {
+    body.innerHTML = `
+      <button type="button" class="mobile-more-item" onclick="closeMobileMore();openPerfView();">&#9834; Perform</button>
+      <button type="button" class="mobile-more-item" onclick="closeMobileMore();printLyrics();">Print lyrics</button>
+      <button type="button" class="mobile-more-item danger" onclick="closeMobileMore();deleteSong();">Delete</button>`;
+  } else {
+    body.innerHTML = `
+      <button type="button" class="mobile-more-item" onclick="closeMobileMore();openImport();">Import</button>
+      <button type="button" class="mobile-more-item" onclick="closeMobileMore();openExport();">Export</button>
+      <button type="button" class="mobile-more-item" style="gap: var(--s2);" onclick="closeMobileMore();toggleTheme();">${lightMode ? ICON_MOON + ' Dark mode' : ICON_SUN + ' Light mode'}</button>
+      <button type="button" class="mobile-more-item danger" onclick="closeMobileMore();signOutNow();">Sign out</button>`;
+  }
+  document.getElementById('mobileMoreMenu').classList.add('visible');
+}
+function closeMobileMore() {
+  document.getElementById('mobileMoreMenu').classList.remove('visible');
+}
+
+// ── SONG ROW QUICK ACTIONS (swipe reveal + right-click) ──────────────
+function quickCopyLyrics(id) {
+  const s = catalog.find(x => x.id === id);
+  if (!s || !s.lyrics) return;
+  const text = (s.title ? s.title + '\n\n' : '') + s.lyrics;
+  navigator.clipboard.writeText(text).then(() => showToast('Lyrics copied', 'success'));
+}
+
+const STATUS_CYCLE = ['draft', 'production', 'final'];
+async function quickCycleStatus(id) {
+  const s = catalog.find(x => x.id === id);
+  if (!s) return;
+  const next = STATUS_CYCLE[(STATUS_CYCLE.indexOf(s.status || 'draft') + 1) % STATUS_CYCLE.length];
+  const { id: _id, ...data } = s;
+  try {
+    await writeToFirestore(id, { ...data, status: next });
+    showToast('Status: ' + statusLabel(next), 'success');
+  } catch (e) { showToast('Update failed — check connection', 'error'); }
+}
+
+// ── THEME ──────────────────────────────────────────────────────────
+let lightMode = localStorage.getItem('shmi_theme') === 'light';
+function applyTheme() {
+  document.body.classList.toggle('light', lightMode);
+  document.getElementById('themeIcon').innerHTML = lightMode ? ICON_SUN : ICON_MOON;
+  document.getElementById('themeLabel').textContent = lightMode ? 'Dark mode' : 'Light mode';
+}
+// ── SIDEBAR COLLAPSE ───────────────────────────────────────────────
+let railMode = localStorage.getItem('shmi_rail') === '1';
+function applyRail() {
+  document.body.classList.toggle('rail', railMode);
+  const b = document.getElementById('collapseBtn');
+  if (b) {
+    b.innerHTML = railMode ? '&#9654;' : '&#9664;';
+    b.title = railMode ? 'Expand sidebar' : 'Collapse sidebar';
+  }
+}
+function toggleRail() {
+  railMode = !railMode;
+  localStorage.setItem('shmi_rail', railMode ? '1' : '0');
+  applyRail();
+}
+
+function toggleTheme() {
+  lightMode = !lightMode;
+  localStorage.setItem('shmi_theme', lightMode ? 'light' : 'dark');
+  applyTheme();
+}
+
+// ── EXPOSE TO WINDOW (module scope requires this for onclick handlers) ──
+window.renderSidebar = renderSidebar;
+window.quickFilter = quickFilter;
+window.toggleDetailSection = toggleDetailSection;
+window.filterByAlbum = filterByAlbum;
+window.selectSong = selectSong;
+window.newSong = newSong;
+window.editSong = editSong;
+window.saveSong = saveSong;
+window.cancelEdit = cancelEdit;
+window.deleteSong = deleteSong;
+window.openImport = openImport;
+window.closeImport = closeImport;
+window.doImport = doImport;
+window.openExport = openExport;
+window.closeExport = closeExport;
+window.copyExport = copyExport;
+window.copySuno = copySuno;
+window.copyLyrics = copyLyrics;
+window.printLyrics = printLyrics;
+window.mp3Placeholder = mp3Placeholder;
+window.checkPass = checkPass;
+window.signOutNow = signOutNow;
+window.toggleTheme = toggleTheme;
+window.toggleRail = toggleRail;
+window.handleCoverUpload = handleCoverUpload;
+window.removeCover = removeCover;
+window.openMobileMore = openMobileMore;
+window.closeMobileMore = closeMobileMore;
+window.focusMobileSearch = focusMobileSearch;
+window.setSongTab = setSongTab;
+window.quickCopyLyrics = quickCopyLyrics;
+window.quickCycleStatus = quickCycleStatus;
+window.songRowContextMenu = songRowContextMenu;
+window.goHome = goHome;
+window.goBack = goBack;
+window.seg = seg;
+window.showAlbumDetail = showAlbumDetail;
+window.editAlbum = editAlbum;
+window.saveAlbum = saveAlbum;
+window.cancelAlbumEdit = cancelAlbumEdit;
+window.moveTrackUp = moveTrackUp;
+window.moveTrackDown = moveTrackDown;
+window.newSongInAlbum = newSongInAlbum;
+window.handleAlbumCoverUpload = handleAlbumCoverUpload;
+window.removeAlbumCover = removeAlbumCover;
+window.openPerfView = openPerfView;
+window.openPerfViewFor = openPerfViewFor;
+window.closePerfView = closePerfView;
+window.perfFont = perfFont;
+window.togglePerfNotes = togglePerfNotes;
+window.perfJumpTo = perfJumpTo;
+window.perfTogglePlay = perfTogglePlay;
+window.setSongTabV2 = setSongTabV2;
+window.toggleSongMenu = toggleSongMenu;
+window.closeSongMenu = closeSongMenu;
+window.perfSpeed = perfSpeed;
+window.editPerfSheet = editPerfSheet;
+window.savePerfSheet = savePerfSheet;
+window.loadPerfFromLyrics = loadPerfFromLyrics;
+
+// ── EDGE SWIPE BACK (iOS-style) ────────────────────────────────────
+function perfIsOpen() { return document.getElementById('perfOverlay').classList.contains('visible'); }
+
+function canGoBack() {
+  if (isEditing || isEditingAlbum || isEditingPerf) return false;
+  if (perfIsOpen()) return true;
+  return !!(currentId || currentAlbumName);
+}
+
+// Back is routed through browser history, so the macOS two-finger
+// trackpad swipe, the back button and Cmd+[ all drive the same path.
+let lastBackAt = 0;
+function goBack() {
+  const now = Date.now();
+  if (now - lastBackAt < 400) return;
+  lastBackAt = now;
+  history.back();
+}
+
+// Only Safari on the home screen (standalone display-mode) has no
+// native edge-swipe-back of its own — that's the one case our custom
+// gesture doesn't fight with. In a regular browser tab, Safari's own
+// edge swipe already drives real history now that we push state, so
+// adding ours on top double-fires "back" and skips a level.
+function isStandalone() {
+  return window.navigator.standalone === true || window.matchMedia('(display-mode: standalone)').matches;
+}
+
+// ── HISTORY ROUTING ────────────────────────────────────────────────
+let suppressHistory = false;
+
+function currentViewState() {
+  if (perfIsOpen()) return { view: 'perf', id: currentId };
+  if (currentId) return { view: 'song', id: currentId };
+  if (currentAlbumName) return { view: 'album', name: currentAlbumName };
+  return { view: 'home' };
+}
+
+function pushView(state) {
+  if (suppressHistory) return;
+  const cur = history.state;
+  if (cur && cur.view === state.view && cur.id === state.id && cur.name === state.name) return;
+  history.pushState(state, '');
+}
+
+function applyView(state) {
+  suppressHistory = true;
+  try {
+    const v = state && state.view;
+    if (v === 'perf' && state.id && catalog.some(x => x.id === state.id)) {
+      currentId = state.id; currentAlbumName = null;
+      showDetail(); renderSidebar(); openPerfView();
+    } else if (v === 'song' && state.id && catalog.some(x => x.id === state.id)) {
+      closePerfView();
+      currentId = state.id; currentAlbumName = null;
+      showDetail(); renderSidebar();
+    } else if (v === 'album' && state.name) {
+      closePerfView();
+      showAlbumDetail(state.name);
+    } else {
+      closePerfView();
+      goHome();
+    }
+  } finally { suppressHistory = false; }
+}
+
+window.addEventListener('popstate', e => {
+  if (!confirmDiscard()) { history.pushState(currentViewState(), ''); return; }
+  applyView(e.state || { view: 'home' });
+});
+
+const SWIPE_EDGE = 28, SWIPE_THRESHOLD = 72;
+let swStartX = 0, swStartY = 0, swDx = 0, swActive = false, swTarget = null, swDecided = false;
+
+function swipeSurface() {
+  return perfIsOpen() ? document.getElementById('perfOverlay') : document.querySelector('.detail');
+}
+
+function swipeReset(animate) {
+  if (swTarget) {
+    swTarget.style.transition = animate ? `transform var(--dur) var(--ease), opacity var(--dur) var(--ease)` : 'none';
+    swTarget.style.transform = '';
+    swTarget.style.opacity = '';
+    const el = swTarget;
+    setTimeout(() => { if (el) { el.style.transition = ''; } }, 200);
+  }
+  swActive = false; swDecided = false; swDx = 0; swTarget = null;
+}
+
+if (isStandalone()) {
+  document.addEventListener('touchstart', e => {
+    if (e.touches.length !== 1) return;
+    if (isEditing || isEditingAlbum || isEditingPerf) return;
+    const t = e.touches[0];
+    if (t.clientX > SWIPE_EDGE) return;
+    swStartX = t.clientX; swStartY = t.clientY;
+    swActive = true; swDecided = false; swDx = 0;
+    swTarget = canGoBack() ? swipeSurface() : null;
+    if (swTarget) swTarget.style.transition = 'none';
+  }, { passive: true });
+
+  document.addEventListener('touchmove', e => {
+    if (!swActive) return;
+    const t = e.touches[0];
+    const dx = t.clientX - swStartX;
+    const dy = t.clientY - swStartY;
+    if (!swDecided) {
+      if (Math.abs(dy) > Math.abs(dx) && Math.abs(dy) > 10) { swipeReset(false); return; }
+      if (Math.abs(dx) > 10) swDecided = true;
+    }
+    swDx = Math.max(0, dx);
+    if (swDecided && swTarget) {
+      swTarget.style.transform = `translateX(${swDx * 0.55}px)`;
+      swTarget.style.opacity = String(1 - Math.min(swDx / 420, 0.35));
+    }
+  }, { passive: true });
+
+  document.addEventListener('touchend', () => {
+    if (!swActive) return;
+    const passed = swDx > SWIPE_THRESHOLD;
+    const hadTarget = !!swTarget;
+    swipeReset(true);
+    if (!passed) return;
+    if (hadTarget) goBack();
+  }, { passive: true });
+
+  document.addEventListener('touchcancel', () => { if (swActive) swipeReset(true); }, { passive: true });
+}
+
+// ── SONG ROW SWIPE (reveal copy-lyrics / change-status, mobile) ─────
+const ROW_ACTIONS_WIDTH = 112;
+let rowSwipeWrap = null, rowSwipeStartX = 0, rowSwipeStartY = 0, rowSwipeDecided = false, rowSwipeDx = 0;
+
+function closeOpenRowSwipe(except) {
+  document.querySelectorAll('.song-item-wrap.swiped').forEach(w => {
+    if (w === except) return;
+    w.classList.remove('swiped');
+    const item = w.querySelector('.song-item');
+    if (item) item.style.transform = '';
+  });
+}
+
+const songListEl = document.getElementById('songList');
+songListEl.addEventListener('touchstart', e => {
+  const wrap = e.target.closest('.song-item-wrap');
+  if (!wrap) { closeOpenRowSwipe(); return; }
+  if (e.touches.length !== 1) return;
+  const t = e.touches[0];
+  rowSwipeStartX = t.clientX; rowSwipeStartY = t.clientY;
+  rowSwipeWrap = wrap; rowSwipeDecided = false; rowSwipeDx = 0;
+}, { passive: true });
+
+songListEl.addEventListener('touchmove', e => {
+  if (!rowSwipeWrap) return;
+  const t = e.touches[0];
+  const dx = t.clientX - rowSwipeStartX;
+  const dy = t.clientY - rowSwipeStartY;
+  if (!rowSwipeDecided) {
+    if (Math.abs(dy) > Math.abs(dx) && Math.abs(dy) > 10) { rowSwipeWrap = null; return; }
+    if (Math.abs(dx) > 10) rowSwipeDecided = true;
+  }
+  if (!rowSwipeDecided) return;
+  rowSwipeDx = dx;
+  const wasOpen = rowSwipeWrap.classList.contains('swiped');
+  const next = Math.max(-ROW_ACTIONS_WIDTH, Math.min(0, (wasOpen ? -ROW_ACTIONS_WIDTH : 0) + dx));
+  const item = rowSwipeWrap.querySelector('.song-item');
+  if (item) { item.style.transition = 'none'; item.style.transform = `translateX(${next}px)`; }
+  rowSwipeWrap.classList.add('swiped-dragging');
+}, { passive: true });
+
+songListEl.addEventListener('touchend', () => {
+  if (!rowSwipeWrap) return;
+  const wrap = rowSwipeWrap;
+  const item = wrap.querySelector('.song-item');
+  const wasOpen = wrap.classList.contains('swiped');
+  const finalDx = (wasOpen ? -ROW_ACTIONS_WIDTH : 0) + rowSwipeDx;
+  const shouldOpen = finalDx < -ROW_ACTIONS_WIDTH / 2;
+  wrap.classList.remove('swiped-dragging');
+  if (item) { item.style.transition = ''; item.style.transform = shouldOpen ? `translateX(-${ROW_ACTIONS_WIDTH}px)` : ''; }
+  wrap.classList.toggle('swiped', shouldOpen);
+  closeOpenRowSwipe(shouldOpen ? wrap : null);
+  rowSwipeWrap = null;
+}, { passive: true });
+
+songListEl.addEventListener('touchcancel', () => {
+  if (rowSwipeWrap) closeOpenRowSwipe();
+  rowSwipeWrap = null;
+}, { passive: true });
+
+// ── SONG ROW RIGHT-CLICK MENU (desktop equivalent of the swipe reveal) ──
+function songRowContextMenu(event, id) {
+  event.preventDefault();
+  closeMobileMore();
+  const body = document.getElementById('mobileMoreMenuBody');
+  body.innerHTML = `
+    <button type="button" class="mobile-more-item" onclick="closeMobileMore();quickCopyLyrics('${jsAttr(id)}');">Copy lyrics</button>
+    <button type="button" class="mobile-more-item" onclick="closeMobileMore();quickCycleStatus('${jsAttr(id)}');">Change status</button>`;
+  document.getElementById('mobileMoreMenu').classList.add('visible');
+  return false;
+}
+
+// ── INIT ───────────────────────────────────────────────────────────
+history.replaceState({ view: 'home' }, '');
+applyTheme();
+applyRail();
+showHome();
+onAuthStateChanged(auth, user => {
+  if (user) {
+    document.getElementById('gate').classList.remove('visible');
+    if (!fsStarted) { fsStarted = true; initFirestore(); }
+  } else {
+    // Covers an expired session as well as an explicit sign-out.
+    stopFirestore();
+    document.getElementById('gate').classList.add('visible');
+  }
+});
+</script>
+</body>
+</html>
