@@ -1855,6 +1855,15 @@ async function doImport() {
 
     // Duplicate check: compare each imported song's lyrics against the
     // EXISTING catalog (a song updating itself by matching id is not a duplicate).
+    // A song without an id updates the existing song with the same title in
+    // the same album (case and spacing ignored) instead of creating a copy.
+    const normTitle = t => String(t || '').toLowerCase().replace(/\s+/g, ' ').trim();
+    data = data.map(s => {
+      if (s.id || !s.title) return s;
+      const match = catalog.find(x => normTitle(x.title) === normTitle(s.title) && (x.album || '').trim() === (s.album || '').trim());
+      return match ? { ...s, id: match.id } : s;
+    });
+
     const dupPairs = data
       .map(s => ({ imported: s, existing: findDuplicate(s.lyrics, s.id) }))
       .filter(p => p.existing);
@@ -1865,7 +1874,7 @@ async function doImport() {
 
     const preparedSongs = data.map(s => {
       const id = s.id || uid();
-      return { id, clean: {
+      const clean = {
         title:s.title||'', vocal:s.vocal||'Intimate female', status:s.status||'draft',
         pipelineStatus:s.pipelineStatus||'idea', duration:s.duration||'',
         album:s.album||'', bpm:s.bpm||'', key:s.key||'', genre:s.genre||'',
@@ -1879,7 +1888,21 @@ async function doImport() {
         perfSheet:s.perfSheet||'',
         favorite: s.favorite != null ? !!s.favorite : !!(catalog.find(x => x.id === id) || {}).favorite,
         createdAt:s.createdAt||Date.now(), updatedAt:Date.now()
-      }};
+      };
+      // Updating a song that already exists: only the fields the import
+      // actually contains change; everything else (cover, star, notes…) stays.
+      const existing = catalog.find(x => x.id === id);
+      if (!existing) return { id, clean };
+      const { id: _eid, ...prev } = existing;
+      const merged = { ...prev };
+      Object.keys(clean).forEach(k => { if (k in s) merged[k] = clean[k]; });
+      merged.createdAt = prev.createdAt || clean.createdAt;
+      merged.updatedAt = Date.now();
+      // Replaced lyrics go to the history, same as when editing by hand.
+      if ('lyrics' in s && !('lyricsHistory' in s) && (prev.lyrics || '').trim() && prev.lyrics !== merged.lyrics) {
+        merged.lyricsHistory = [...(prev.lyricsHistory || []), { text: prev.lyrics, timestamp: Date.now() }].slice(-LYRICS_HISTORY_MAX);
+      }
+      return { id, clean: merged };
     });
     const preparedAlbums = importedAlbums
       .filter(a => a && String(a.name || '').trim())
