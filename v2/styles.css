@@ -2029,7 +2029,7 @@ body.light .sd-title { text-shadow: none; }
   .hm-body { padding: var(--s5) var(--s4) var(--clearance); }
   .hm-h2 { font-size: var(--t-h3); margin-bottom: var(--s4); }
   /* Albums scroll sideways on the phone instead of stacking. */
-  .hm-album-grid { display: flex; overflow-x: auto; gap: var(--s4); margin: 0 calc(-1 * var(--s4)); padding: 0 var(--s4); scrollbar-width: none; scroll-snap-type: x mandatory; }
+  .hm-album-grid { display: flex; overflow-x: auto; gap: var(--s4); margin: 0 calc(-1 * var(--s4)); padding: 0 var(--s4); scrollbar-width: none; scroll-snap-type: x mandatory; scroll-padding-inline: var(--s4); }
   .hm-album-grid::-webkit-scrollbar { display: none; }
   .hm-album { flex: 0 0 42%; scroll-snap-align: start; }
   .hm-album-name { font-size: var(--t-lead); }
@@ -2039,3 +2039,88 @@ body.light .sd-title { text-shadow: none; }
 }
 body.light .hm-hero-bg::after { background: linear-gradient(90deg, var(--bg) 0%, rgba(244,241,234,0.9) 35%, rgba(244,241,234,0.3) 100%); }
 body.light .hm-hero-title { text-shadow: none; }
+
+/* ══════════════════════════════════════════════════════════════
+   v2 — SIDEBAR
+   ══════════════════════════════════════════════════════════════ */
+.sidebar { background: #101114; box-shadow: none; border-right: 1px solid var(--hairline); }
+body.light .sidebar { background: var(--bg-panel); }
+.sb-search input { padding-right: 48px; }
+.sb-kbd {
+  position: absolute; right: calc(var(--s4) + 10px); top: 50%; transform: translateY(calc(-50% - 6px));
+  font-size: var(--t-micro); color: var(--text-faint); border: 1px solid var(--hairline); border-radius: 6px; padding: 1px 6px;
+  pointer-events: none;
+}
+@media (pointer: coarse) { .sb-kbd { display: none; } }
+
+.sb-nav { display: flex; flex-direction: column; gap: 2px; padding: 0 var(--s3) var(--s3); border-bottom: 1px solid var(--hairline); margin: 0 0 var(--s2); }
+.sb-nav-item {
+  display: flex; align-items: center; gap: var(--s3); width: 100%; min-height: 40px; padding: 0 var(--s3);
+  background: none; border: none; border-radius: var(--r-md); color: var(--text-read); cursor: pointer;
+  font-family: var(--serif); font-size: var(--t-lead); text-align: left;
+}
+.sb-nav-item svg { color: var(--text-dim); flex-shrink: 0; }
+.sb-nav-item span { flex: 1; }
+.sb-nav-item em { font-style: normal; font-family: var(--sans); font-size: var(--t-caption); color: var(--text-faint); font-variant-numeric: tabular-nums; }
+.sb-nav-item:hover { background: var(--bg-elev); }
+.sb-nav-item.on { background: rgba(200, 166, 106, 0.12); color: var(--text); }
+.sb-nav-item.on svg { color: var(--gold-text); }
+
+.sb-filters { display: none; padding: 0 0 var(--s2); }
+.sb-filters.visible { display: block; }
+
+.sb-section-label { font-size: var(--t-micro); letter-spacing: 0.22em; text-transform: uppercase; color: var(--gold-text); font-weight: 600; padding: var(--s3) var(--s3) var(--s2); }
+.sb-album { border-radius: var(--r-md); margin-bottom: 2px; }
+.sb-album-row { display: flex; align-items: center; min-height: 42px; border-radius: var(--r-md); }
+.sb-album-row:hover { background: var(--bg-elev); }
+.sb-album.current > .sb-album-row, .sb-album.open > .sb-album-row { background: rgba(255,255,255,0.04); }
+.sb-album-name {
+  flex: 1; min-width: 0; background: none; border: none; text-align: left; cursor: pointer; padding: var(--s2) var(--s3);
+  font-family: var(--serif); font-size: var(--t-lead); color: var(--text-read); white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+.sb-album.current .sb-album-name { color: var(--gold-text); }
+.sb-album-count { font-size: var(--t-caption); color: var(--text-faint); font-variant-numeric: tabular-nums; }
+.sb-album-chev {
+  width: 36px; height: 36px; background: none; border: none; cursor: pointer; color: var(--text-dim);
+  font-size: 20px; transition: transform var(--dur) var(--ease); flex-shrink: 0;
+}
+.sb-album.open .sb-album-chev { transform: rotate(90deg); }
+.sb-album-songs { padding: var(--s1) 0 var(--s2) var(--s2); }
+.song-item.compact { min-height: 40px; padding-top: var(--s1); padding-bottom: var(--s1); }
+.song-item.compact .song-thumb { width: 30px; height: 30px; }
+.song-item.compact.active { background: rgba(200, 166, 106, 0.12); }
+.sb-empty { padding: var(--s6) var(--s3); color: var(--text-faint); font-size: var(--t-caption); text-align: center; line-height: 1.6; }
+
+.sb-foot { align-items: center; padding-bottom: calc(var(--s3) + env(safe-area-inset-bottom)); border-top: 1px solid var(--hairline); padding-top: var(--s3); }
+.sb-new {
+  flex: 1; min-height: 44px; border: none; border-radius: var(--r-md); cursor: pointer;
+  background: var(--gold); color: #141210; font-size: var(--t-body); font-weight: 600;
+}
+.sb-new:hover { background: var(--gold-hover); }
+.sb-gear-wrap { position: relative; }
+.sb-gear {
+  width: 44px; height: 44px; border-radius: var(--r-md); border: 1px solid var(--hairline); background: var(--bg-elev);
+  color: var(--text-dim); cursor: pointer; display: flex; align-items: center; justify-content: center;
+}
+.sb-gear:hover { color: var(--text); }
+.sb-gear-menu { top: auto; bottom: calc(100% + 6px); left: auto; right: 0; }
+
+/* Rail (collapsed) mode */
+body.rail .sb-nav-item span, body.rail .sb-nav-item em, body.rail .sb-section-label,
+body.rail .sb-album-row, body.rail .sb-kbd, body.rail .sb-new { display: none; }
+body.rail .sb-nav-item { justify-content: center; padding: 0; }
+body.rail .sb-album-songs { padding: 0; }
+
+/* Song page extras */
+.sd-back { display: none; background: none; border: none; color: var(--gold-text); font-size: var(--t-body); padding: var(--s1) 0; margin-bottom: var(--s3); cursor: pointer; }
+.sd-btn.fav { padding: 0 var(--s3); color: var(--text-dim); }
+.sd-btn.fav.on { color: var(--gold-text); }
+@media (max-width: 760px) {
+  .sd-back { display: inline-block; }
+  .sd-inner .sd-back { margin-bottom: var(--s2); }
+  .sd-actions .fav { flex: 0 0 auto; }
+  /* On the phone the list screen is the sidebar; keep it roomy. */
+  .sb-nav-item { min-height: 48px; }
+  .sb-album-row { min-height: 52px; }
+  .song-item.compact { min-height: 52px; }
+}
