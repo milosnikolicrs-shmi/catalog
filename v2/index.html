@@ -470,61 +470,82 @@ function showHome() {
   const total = catalog.length;
   const byStatus = { draft: 0, production: 0, final: 0 };
   catalog.forEach(s => { const st = s.status || 'draft'; byStatus[st] = (byStatus[st] || 0) + 1; });
-  const albums = new Set(catalog.map(s => s.album || 'Unsorted'));
-  const recent = [...catalog].sort((a,b) => (b.updatedAt||b.createdAt||0) - (a.updatedAt||a.createdAt||0)).slice(0, 4);
+  const byTime = [...catalog].sort((a,b) => (b.updatedAt||b.createdAt||0) - (a.updatedAt||a.createdAt||0));
+  const latest = byTime[0];
+  const recent = byTime.slice(latest ? 1 : 0, (latest ? 1 : 0) + 4);
+  const albumNames = Array.from(new Set(catalog.map(s => s.album).filter(Boolean))).sort((a, b) => a.localeCompare(b));
+  const unsortedCount = catalog.filter(s => !s.album).length;
 
-  const pct = k => total ? (byStatus[k] / total * 100) : 0;
+  // ── Continue working: the last song touched, its cover across the top ──
+  const heroHtml = latest ? `
+    <section class="hm-hero ${latest.cover ? 'has-cover' : ''}">
+      ${latest.cover ? '<div class="hm-hero-bg" id="hmHeroBg"></div>' : ''}
+      <div class="hm-hero-text">
+        <div class="hm-eyebrow">Continue working</div>
+        <h1 class="hm-hero-title">${esc(latest.title || 'Untitled')}</h1>
+        <div class="hm-hero-meta">${[latest.album ? esc(latest.album) : 'Unsorted', latest.vocal ? esc(vocalShort(latest.vocal)) + ' vocal' : '', statusLabel(latest.status)].filter(Boolean).join('<span class="sd-dot">·</span>')}</div>
+        <div class="sd-actions">
+          <button class="sd-btn primary" onclick="selectSong('${jsAttr(latest.id)}')">Open song <span aria-hidden="true">→</span></button>
+          <button class="sd-btn" onclick="selectSong('${jsAttr(latest.id)}');editSong()">Edit lyrics</button>
+        </div>
+      </div>
+    </section>` : '';
 
-  const albumNames = Array.from(albums).filter(a => a !== 'Unsorted').sort((a, b) => a.localeCompare(b));
-  let albumsHtml = '';
-  if (albumNames.length) {
-    albumsHtml = `<div class="home-section-label">Albums</div>
-    <div class="recent-list">` +
-    albumNames.map(a => `<button type="button" class="recent-item" data-album="${escAttr(a)}" onclick="showAlbumDetail(this.dataset.album)">
-      <span class="r-title">${esc(a)}</span>
-      <span class="r-sub">${catalog.filter(s => (s.album || 'Unsorted') === a).length} songs</span>
-    </button>`).join('') + `</div>`;
-  }
+  // ── Albums: square covers (album cover, else the first song's) ──
+  const albumCover = a => {
+    const meta = getAlbumMeta(a);
+    if (meta && meta.cover) return meta.cover;
+    const withCover = catalog.filter(s => s.album === a && (s.coverThumb || s.cover)).sort((x, y) => albumTrackPos(x) - albumTrackPos(y))[0];
+    return withCover ? (withCover.cover || withCover.coverThumb) : '';
+  };
+  const albumCard = (a, count, click, cover) => `
+    <button type="button" class="hm-album" onclick="${click}">
+      <div class="hm-album-art">${cover ? `<img src="${cover}" alt="" loading="lazy">` : `<span>${esc(a.slice(0, 1))}</span>`}</div>
+      <div class="hm-album-name">${esc(a)}</div>
+      <div class="hm-album-sub">${count} ${count === 1 ? 'song' : 'songs'}</div>
+    </button>`;
+  const albumsHtml = (albumNames.length || unsortedCount) ? `
+    <section class="hm-albums">
+      <h2 class="hm-h2">Albums</h2>
+      <div class="hm-album-grid" style="--cols:${Math.min(4, albumNames.length + (unsortedCount ? 1 : 0))}">
+        ${albumNames.map(a => albumCard(a, catalog.filter(s => s.album === a).length, `showAlbumDetail(this.dataset.album)" data-album="${escAttr(a)}`, albumCover(a))).join('')}
+        ${unsortedCount ? albumCard('Unsorted', unsortedCount, "filterByAlbum('Unsorted')", '') : ''}
+      </div>
+    </section>` : '';
 
-  let recentHtml = '';
-  if (recent.length) {
-    recentHtml = `<div class="home-section-label">Recently edited</div>
-    <div class="recent-list">` +
-    recent.map(s => `<button type="button" class="recent-item" onclick="selectSong('${jsAttr(s.id)}')">
-      ${statusCapsule(s.status)}
-      <span class="r-title">${esc(s.title || 'Untitled')}</span>
-      <span class="r-sub">${esc(s.album || '')}</span>
-    </button>`).join('') + `</div>`;
-  }
+  const recentHtml = recent.length ? `
+    <section class="hm-recent">
+      <h2 class="hm-h2">Recently edited</h2>
+      <div class="hm-recent-list">
+        ${recent.map(s => `<button type="button" class="hm-recent-item" onclick="selectSong('${jsAttr(s.id)}')">
+          <span class="hm-thumb">${(s.coverThumb || s.cover) ? `<img src="${s.coverThumb || s.cover}" alt="" loading="lazy">` : ''}</span>
+          <span class="hm-recent-text"><span class="hm-recent-title">${esc(s.title || 'Untitled')}</span><span class="hm-recent-sub">${esc(s.album || 'Unsorted')}</span></span>
+          <span class="hm-recent-status st-${esc(s.status || 'draft')}">${statusLabel(s.status)}</span>
+        </button>`).join('')}
+      </div>
+    </section>` : '';
 
   const statsHtml = total ? `
-    <div class="home-stats">
-      <div class="stat-card"><div class="stat-num">${total}</div><div class="stat-label">Songs</div></div>
-      <div class="stat-card"><div class="stat-num">${albumNames.length}</div><div class="stat-label">Albums</div></div>
-      <div class="stat-card"><div class="stat-num">${byStatus.final}</div><div class="stat-label">Final</div></div>
-    </div>
-    <div class="status-bar-wrap">
-      <div class="status-bar">
-        <div class="seg-draft" style="width:${pct('draft')}%"></div>
-        <div class="seg-production" style="width:${pct('production')}%"></div>
-        <div class="seg-final" style="width:${pct('final')}%"></div>
-      </div>
-      <div class="status-legend">
-        <span><i style="background:var(--draft)"></i>Draft ${byStatus.draft}</span>
-        <span><i style="background:var(--prod)"></i>In production ${byStatus.production}</span>
-        <span><i style="background:var(--final)"></i>Final ${byStatus.final}</span>
-      </div>
-    </div>` : `<div style="color:var(--text-faint);font-size: var(--t-caption);margin-bottom: var(--s6);">The catalog is empty. Add your first song.</div>`;
+    <div class="hm-stats">
+      <div><b>${total}</b> Songs</div>
+      <div><b>${albumNames.length}</b> Albums</div>
+      <div><b>${byStatus.draft}</b> Drafts</div>
+      <div><b>${byStatus.production}</b> In production</div>
+      <div><b>${byStatus.final}</b> Final</div>
+    </div>` : `<p class="sd-empty">The catalog is empty. Add your first song.</p>`;
 
   document.getElementById('detail').innerHTML = `
-  <div class="home">
-    <img class="home-logo" src="../logo.png" alt="">
-    <div class="home-title">SHMI</div>
-    <div class="home-sub">Song Catalog</div>
-    ${statsHtml}
-    ${albumsHtml}
-    ${recentHtml}
+  <div class="hm">
+    ${heroHtml}
+    <div class="hm-body">
+      <div class="hm-grid">${albumsHtml}${recentHtml}</div>
+      ${statsHtml}
+    </div>
   </div>`;
+  if (latest && latest.cover) {
+    const bg = document.getElementById('hmHeroBg');
+    if (bg) bg.style.backgroundImage = `url("${String(latest.cover).replace(/"/g, '%22')}")`;
+  }
   syncMobileChrome();
 }
 
