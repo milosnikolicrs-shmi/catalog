@@ -10,7 +10,7 @@
 <meta name="theme-color" content="#0a0a0c">
 <link rel="manifest" href="../manifest.json">
 <title>SHMI Catalog v2</title>
-<link rel="stylesheet" href="styles.css?v=2026-12-13-v2b">
+<link rel="stylesheet" href="styles.css?v=2026-12-13-v2c">
 <script>
 /* iOS Home Screen app (black-translucent + viewport-fit=cover): on some iOS
    versions the layout viewport is shorter than the screen by the status-bar
@@ -383,6 +383,7 @@ function songRow(s, compact) {
       <button type="button" class="song-item-action" onclick="quickCopyLyrics('${jsAttr(s.id)}')" aria-label="Copy lyrics">${ICON_COPY}</button>
       <button type="button" class="song-item-action" onclick="quickCycleStatus('${jsAttr(s.id)}')" aria-label="Change status">&#8635;</button>
     </div>
+    <button type="button" class="song-fav ${s.favorite ? 'on' : ''}" onclick="toggleFavorite('${jsAttr(s.id)}')" aria-label="${s.favorite ? 'Remove from favorites' : 'Add to favorites'}" title="Favorite">${s.favorite ? ICON_STAR_FILL : ICON_STAR}</button>
     <button type="button" class="song-item ${compact ? 'compact' : ''} status-${s.status || 'draft'} ${s.id === currentId ? 'active' : ''}" onclick="selectSong('${jsAttr(s.id)}')" oncontextmenu="return songRowContextMenu(event,'${jsAttr(s.id)}')">
       ${compact ? '' : `<span class="song-num">${num}</span>`}
       ${songThumb(s)}
