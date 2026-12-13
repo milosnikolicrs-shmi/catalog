@@ -1971,7 +1971,7 @@ body.light .sd-title { text-shadow: none; }
 .hm-hero-meta { display: flex; flex-wrap: wrap; gap: var(--s2); align-items: center; color: var(--text-dim); font-size: var(--t-lead); font-family: var(--serif); margin-bottom: var(--s5); }
 
 .hm-body { max-width: 1180px; margin: 0 auto; padding: var(--s6) 56px var(--clearance); }
-.hm-grid { display: grid; grid-template-columns: minmax(0, 1.55fr) minmax(0, 1fr); gap: var(--s7); }
+.hm-grid { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 1fr); gap: var(--s6); }
 .hm-recent { border-left: 1px solid var(--hairline); padding-left: var(--s6); }
 .hm-h2 { font-family: var(--serif); font-weight: 600; font-size: var(--t-h2); color: var(--text); margin-bottom: var(--s5); }
 
