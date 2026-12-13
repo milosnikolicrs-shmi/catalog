@@ -10,7 +10,7 @@
 <meta name="theme-color" content="#0a0a0c">
 <link rel="manifest" href="manifest.json">
 <title>SHMI Catalog</title>
-<link rel="stylesheet" href="styles.css?v=2026-12-12-ux4">
+<link rel="stylesheet" href="styles.css?v=2026-12-13-v2d">
 <script>
 /* iOS Home Screen app (black-translucent + viewport-fit=cover): on some iOS
    versions the layout viewport is shorter than the screen by the status-bar
@@ -74,10 +74,12 @@
       </div>
       <button class="collapse-btn" id="collapseBtn" onclick="toggleRail()" aria-label="Collapse sidebar" title="Collapse sidebar">&#9664;</button>
     </div>
-    <div class="search-wrap">
-      <input id="search" type="text" placeholder="Search titles, lyrics, themes…" oninput="renderSidebar()">
+    <div class="search-wrap sb-search">
+      <input id="search" type="text" placeholder="Search songs, lyrics…" oninput="renderSidebar()">
+      <span class="sb-kbd" aria-hidden="true">⌘K</span>
     </div>
-    <div id="quickFilters">
+    <nav class="sb-nav" id="sbNav"></nav>
+    <div id="sbFilters" class="sb-filters">
       <div class="filter-group">
         <span class="filter-group-label">Status</span>
         <div class="chip-row quick-filters" role="group" aria-label="Status filter">
@@ -95,20 +97,20 @@
           <button class="chip" data-kind="vocal" data-value="Male" onclick="quickFilter('vocal','Male')">Male</button>
         </div>
       </div>
-    </div>
-    <div class="filter-group">
-      <span class="filter-group-label">Album</span>
-      <div class="chip-row quick-filters" id="albumFilters" role="group" aria-label="Album filter"></div>
+      <div id="albumFilters" hidden></div>
     </div>
     <div class="song-list" id="songList"></div>
-    <div class="sidebar-foot">
-      <button class="btn btn-primary" onclick="newSong()">+ New song</button>
-      <button class="btn" onclick="openImport()">Import</button>
-      <button class="btn" onclick="openExport()">Export</button>
-    </div>
-    <div class="sidebar-foot theme-foot">
-      <button class="btn theme-btn" onclick="toggleTheme()"><span id="themeIcon"><svg width="18" height="18" viewBox="0 0 18 18" fill="none" xmlns="http://www.w3.org/2000/svg"><path d="M15 10.5A6.5 6.5 0 1 1 7.5 3a5 5 0 0 0 7.5 7.5Z" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg></span> <span id="themeLabel">Light mode</span></button>
-      <button class="btn" onclick="signOutNow()" title="Sign out"><span>Sign out</span></button>
+    <div class="sidebar-foot sb-foot">
+      <button class="sb-new" onclick="newSong()">+ New song</button>
+      <div class="sb-gear-wrap">
+        <button class="sb-gear" onclick="toggleGearMenu(event)" aria-label="Settings" title="Settings"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06A1.65 1.65 0 0 0 4.6 15a1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06A1.65 1.65 0 0 0 9 4.6a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06A1.65 1.65 0 0 0 19.4 9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg></button>
+        <div class="sd-menu sb-gear-menu" id="gearMenu">
+          <button onclick="closeGearMenu();openImport()">Import</button>
+          <button onclick="closeGearMenu();openExport()">Export</button>
+          <button onclick="closeGearMenu();toggleTheme()"><span id="themeIcon" hidden></span><span id="themeLabel">Light mode</span></button>
+          <button class="danger" onclick="closeGearMenu();signOutNow()">Sign out</button>
+        </div>
+      </div>
     </div>
   </aside>
 
@@ -353,75 +355,141 @@ function songThumb(s) {
   return `<div class="song-thumb" style="background:linear-gradient(145deg, hsl(${h} 32% 34%), hsl(${(h + 40) % 360} 28% 18%));"></div>`;
 }
 
+// v2 sidebar: Home / All songs / Favorites, then albums that open in place.
+let sideMode = 'albums';            // 'albums' | 'all' | 'fav'
+const openAlbums = new Set();
+const ICON_HOME = '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M3 10.5 12 3l9 7.5"/><path d="M5 9.5V20h5v-6h4v6h5V9.5"/></svg>';
+const ICON_NOTE = '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M9 18V5l11-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="17" cy="16" r="3"/></svg>';
+const ICON_STAR = '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"><path d="m12 3 2.7 5.6 6.1.9-4.4 4.3 1 6.1L12 17l-5.4 2.9 1-6.1-4.4-4.3 6.1-.9z"/></svg>';
+const ICON_STAR_FILL = ICON_STAR.replace('fill="none"', 'fill="currentColor"');
+
+function setSideMode(mode) {
+  sideMode = mode;
+  if (mode === 'home') { sideMode = 'albums'; openHomePage(); return; }
+  renderSidebar();
+}
+
+function toggleAlbumOpen(name, ev) {
+  if (ev) ev.stopPropagation();
+  if (openAlbums.has(name)) openAlbums.delete(name); else openAlbums.add(name);
+  renderSidebar();
+}
+
+function songRow(s, compact) {
+  const pos = albumTrackPos(s);
+  const num = pos ? String(pos).padStart(2, '0') : '';
+  return `<div class="song-item-wrap">
+    <div class="song-item-actions">
+      <button type="button" class="song-item-action" onclick="quickCopyLyrics('${jsAttr(s.id)}')" aria-label="Copy lyrics">${ICON_COPY}</button>
+      <button type="button" class="song-item-action" onclick="quickCycleStatus('${jsAttr(s.id)}')" aria-label="Change status">&#8635;</button>
+    </div>
+    <button type="button" class="song-fav ${s.favorite ? 'on' : ''}" onclick="toggleFavorite('${jsAttr(s.id)}')" aria-label="${s.favorite ? 'Remove from favorites' : 'Add to favorites'}" title="Favorite">${s.favorite ? ICON_STAR_FILL : ICON_STAR}</button>
+    <button type="button" class="song-item ${compact ? 'compact' : ''} status-${s.status || 'draft'} ${s.id === currentId ? 'active' : ''}" onclick="selectSong('${jsAttr(s.id)}')" oncontextmenu="return songRowContextMenu(event,'${jsAttr(s.id)}')">
+      ${compact ? '' : `<span class="song-num">${num}</span>`}
+      ${songThumb(s)}
+      <div class="song-meta">
+        <div class="song-title-s">${esc(s.title || 'Untitled')}</div>
+        ${compact ? '' : `<div class="song-sub-s">${songSubLine(s)}</div>`}
+      </div>
+    </button>
+  </div>`;
+}
+
 function renderSidebar() {
   const list = document.getElementById('songList');
   const q = document.getElementById('search').value.toLowerCase().trim();
-  const fv = filterVocal;
-  const fs = filterStatus;
+  const favCount = catalog.filter(s => s.favorite).length;
+  const onHome = !currentId && !currentAlbumName && sideMode === 'albums';
 
-  renderAlbumFilters();
+  document.getElementById('sbNav').innerHTML = `
+    <button type="button" class="sb-nav-item ${onHome && !q ? 'on' : ''}" onclick="setSideMode('home')">${ICON_HOME}<span>Home</span></button>
+    <button type="button" class="sb-nav-item ${sideMode === 'all' ? 'on' : ''}" onclick="setSideMode('all')">${ICON_NOTE}<span>All songs</span><em>${catalog.length}</em></button>
+    <button type="button" class="sb-nav-item ${sideMode === 'fav' ? 'on' : ''}" onclick="setSideMode('fav')">${ICON_STAR}<span>Favorites</span>${favCount ? `<em>${favCount}</em>` : ''}</button>`;
 
-  let filtered = catalog.filter(s => {
+  const listMode = sideMode !== 'albums' || q;
+  document.getElementById('sbFilters').classList.toggle('visible', !!listMode);
+
+  // ── Albums tree ──
+  if (!listMode) {
+    if (currentId) { const cs = catalog.find(x => x.id === currentId); if (cs) openAlbums.add(cs.album || 'Unsorted'); }
+    if (currentAlbumName) openAlbums.add(currentAlbumName);
+    const names = Array.from(new Set(catalog.map(s => s.album).filter(Boolean))).sort((a, b) => a.localeCompare(b));
+    if (catalog.some(s => !s.album)) names.push('Unsorted');
+    if (!names.length) { list.innerHTML = `<div class="sb-empty">No songs yet.<br>Add your first one.</div>`; return; }
+    list.innerHTML = `<div class="sb-section-label">Albums</div>` + names.map(name => {
+      const songs = catalog.filter(s => (s.album || 'Unsorted') === name);
+      const open = openAlbums.has(name);
+      const rows = name === 'Unsorted' ? songs : [...songs].sort(trackOrder);
+      const click = name === 'Unsorted' ? `toggleAlbumOpen('Unsorted')` : `showAlbumDetail(this.dataset.album)`;
+      return `<div class="sb-album ${open ? 'open' : ''} ${currentAlbumName === name ? 'current' : ''}">
+        <div class="sb-album-row">
+          <button type="button" class="sb-album-name" data-album="${escAttr(name)}" onclick="${click}">${esc(name)}</button>
+          <span class="sb-album-count">${songs.length}</span>
+          <button type="button" class="sb-album-chev" data-album="${escAttr(name)}" onclick="toggleAlbumOpen(this.dataset.album, event)" aria-label="${open ? 'Collapse' : 'Expand'}">›</button>
+        </div>
+        ${open ? `<div class="sb-album-songs">${rows.map(s => songRow(s, true)).join('')}</div>` : ''}
+      </div>`;
+    }).join('');
+    return;
+  }
+
+  // ── Flat list (All songs / Favorites / search) ──
+  const fv = filterVocal, fs = filterStatus;
+  const filtered = catalog.filter(s => {
+    if (sideMode === 'fav' && !s.favorite) return false;
     if (fv && s.vocal !== fv) return false;
     if (fs && s.status !== fs) return false;
-    if (filterAlbum) {
-      const album = (s.album || '').trim();
-      if (filterAlbum === 'Unsorted') { if (album) return false; }
-      else if (album !== filterAlbum) return false;
-    }
     if (q) {
       const hay = [s.title, s.lyrics, s.album, s.genre, s.analysis, s.instruments].join(' ').toLowerCase();
       if (!hay.includes(q)) return false;
     }
     return true;
   });
-
-  if (filtered.length === 0) {
-    list.innerHTML = `<div style="padding: var(--s6) var(--s3);color:var(--text-faint);font-size: var(--t-caption);text-align:center;">${catalog.length === 0 ? 'No songs yet.<br>Add your first one.' : 'No matches.'}</div>`;
+  if (!filtered.length) {
+    list.innerHTML = `<div class="sb-empty">${sideMode === 'fav' && !q ? 'No favorites yet.<br>Tap the star on a song to add it.' : 'No matches.'}</div>`;
     return;
   }
-
   const groups = {};
   filtered.forEach(s => { const a = s.album || 'Unsorted'; (groups[a] = groups[a] || []).push(s); });
-
-  // Same order as the album chips: alphabetical, Unsorted last.
-  const groupNames = Object.keys(groups).sort((a, b) => {
-    if (a === 'Unsorted') return 1;
-    if (b === 'Unsorted') return -1;
-    return a.localeCompare(b);
-  });
-
-  let html = '';
-  groupNames.forEach(album => {
-    const labelClickable = album !== 'Unsorted';
-    html += labelClickable
-      ? `<div class="album-group"><button type="button" class="album-label" data-album="${escAttr(album)}" onclick="showAlbumDetail(this.dataset.album)">${esc(album)}</button>`
-      : `<div class="album-group"><div class="album-label">${esc(album)}</div>`;
-    // Album songs in track order, numbered by position (same as the album
-    // page and the song page). Unsorted songs have no track number.
+  const groupNames = Object.keys(groups).sort((a, b) => a === 'Unsorted' ? 1 : b === 'Unsorted' ? -1 : a.localeCompare(b));
+  list.innerHTML = groupNames.map(album => {
     const rows = album === 'Unsorted' ? groups[album] : [...groups[album]].sort(trackOrder);
-    rows.forEach(s => {
-      const pos = albumTrackPos(s);
-      const num = pos ? String(pos).padStart(2, '0') : '';
-      html += `<div class="song-item-wrap">
-        <div class="song-item-actions">
-          <button type="button" class="song-item-action" onclick="quickCopyLyrics('${jsAttr(s.id)}')" aria-label="Copy lyrics">${ICON_COPY}</button>
-          <button type="button" class="song-item-action" onclick="quickCycleStatus('${jsAttr(s.id)}')" aria-label="Change status">&#8635;</button>
-        </div>
-        <button type="button" class="song-item status-${s.status || 'draft'} ${s.id === currentId ? 'active' : ''}" onclick="selectSong('${jsAttr(s.id)}')" oncontextmenu="return songRowContextMenu(event,'${jsAttr(s.id)}')">
-          <span class="song-num">${num}</span>
-          ${songThumb(s)}
-          <div class="song-meta">
-            <div class="song-title-s">${esc(s.title || 'Untitled')}</div>
-            <div class="song-sub-s">${songSubLine(s)}</div>
-          </div>
-        </button>
-      </div>`;
-    });
-    html += `</div>`;
-  });
-  list.innerHTML = html;
+    return `<div class="album-group">${album !== 'Unsorted'
+      ? `<button type="button" class="album-label" data-album="${escAttr(album)}" onclick="showAlbumDetail(this.dataset.album)">${esc(album)}</button>`
+      : `<div class="album-label">${esc(album)}</div>`}${rows.map(s => songRow(s, false)).join('')}</div>`;
+  }).join('');
 }
+
+// Home page as its own screen (on the phone it sits on top of the list).
+let homePageOpen = false;
+function openHomePage() {
+  if (!confirmDiscard()) return;
+  currentId = null; currentAlbumName = null; filterAlbum = '';
+  homePageOpen = true;
+  pushView({ view: 'homepage' });
+  showHome();
+  renderSidebar();
+  document.querySelector('.detail').scrollTop = 0;
+}
+
+async function toggleFavorite(id) {
+  const s = catalog.find(x => x.id === id);
+  if (!s) return;
+  const { id: _id, ...data } = s;
+  try {
+    // updatedAt untouched: starring a song isn't "working on" it.
+    await writeToFirestore(id, { ...data, favorite: !s.favorite });
+  } catch (e) { showToast('Update failed — check connection', 'error'); }
+}
+
+function toggleGearMenu(e) { e.stopPropagation(); document.getElementById('gearMenu').classList.toggle('open'); }
+function closeGearMenu() { document.getElementById('gearMenu')?.classList.remove('open'); }
+document.addEventListener('click', e => { if (!e.target.closest('.sb-gear-wrap')) closeGearMenu(); });
+
+// ⌘K / Ctrl+K jumps to search.
+document.addEventListener('keydown', e => {
+  if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') { e.preventDefault(); const el = document.getElementById('search'); el.focus(); el.select(); }
+});
 
 function renderAlbumFilters() {
   const el = document.getElementById('albumFilters');
@@ -457,6 +525,7 @@ function filterByAlbum(album) {
 
 function selectSong(id) {
   if (!confirmDiscard()) return;
+  homePageOpen = false;
   currentId = id;
   pushView({ view: 'song', id });
   showDetail();
@@ -470,66 +539,87 @@ function showHome() {
   const total = catalog.length;
   const byStatus = { draft: 0, production: 0, final: 0 };
   catalog.forEach(s => { const st = s.status || 'draft'; byStatus[st] = (byStatus[st] || 0) + 1; });
-  const albums = new Set(catalog.map(s => s.album || 'Unsorted'));
-  const recent = [...catalog].sort((a,b) => (b.updatedAt||b.createdAt||0) - (a.updatedAt||a.createdAt||0)).slice(0, 4);
+  const byTime = [...catalog].sort((a,b) => (b.updatedAt||b.createdAt||0) - (a.updatedAt||a.createdAt||0));
+  const latest = byTime[0];
+  const recent = byTime.slice(latest ? 1 : 0, (latest ? 1 : 0) + 4);
+  const albumNames = Array.from(new Set(catalog.map(s => s.album).filter(Boolean))).sort((a, b) => a.localeCompare(b));
 
-  const pct = k => total ? (byStatus[k] / total * 100) : 0;
+  // ── Continue working: the last song touched, its cover across the top ──
+  const heroHtml = latest ? `
+    <section class="hm-hero ${latest.cover ? 'has-cover' : ''}">
+      ${latest.cover ? '<div class="hm-hero-bg" id="hmHeroBg"></div>' : ''}
+      <div class="hm-hero-text">
+        <button class="sd-back" onclick="goBack()">‹ Back</button>
+        <div class="hm-eyebrow">Continue working</div>
+        <h1 class="hm-hero-title">${esc(latest.title || 'Untitled')}</h1>
+        <div class="hm-hero-meta">${[latest.album ? esc(latest.album) : 'Unsorted', latest.vocal ? esc(vocalShort(latest.vocal)) + ' vocal' : '', statusLabel(latest.status)].filter(Boolean).join('<span class="sd-dot">·</span>')}</div>
+        <div class="sd-actions">
+          <button class="sd-btn primary" onclick="selectSong('${jsAttr(latest.id)}')">Open song <span aria-hidden="true">→</span></button>
+          <button class="sd-btn" onclick="selectSong('${jsAttr(latest.id)}');editSong()">Edit lyrics</button>
+        </div>
+      </div>
+    </section>` : '';
 
-  const albumNames = Array.from(albums).filter(a => a !== 'Unsorted').sort((a, b) => a.localeCompare(b));
-  let albumsHtml = '';
-  if (albumNames.length) {
-    albumsHtml = `<div class="home-section-label">Albums</div>
-    <div class="recent-list">` +
-    albumNames.map(a => `<button type="button" class="recent-item" data-album="${escAttr(a)}" onclick="showAlbumDetail(this.dataset.album)">
-      <span class="r-title">${esc(a)}</span>
-      <span class="r-sub">${catalog.filter(s => (s.album || 'Unsorted') === a).length} songs</span>
-    </button>`).join('') + `</div>`;
-  }
+  // ── Albums: square covers (album cover, else the first song's) ──
+  const albumCover = a => {
+    const meta = getAlbumMeta(a);
+    if (meta && meta.cover) return meta.cover;
+    const withCover = catalog.filter(s => s.album === a && (s.coverThumb || s.cover)).sort((x, y) => albumTrackPos(x) - albumTrackPos(y))[0];
+    return withCover ? (withCover.cover || withCover.coverThumb) : '';
+  };
+  const albumCard = (a, count, click, cover) => `
+    <button type="button" class="hm-album" onclick="${click}">
+      <div class="hm-album-art">${cover ? `<img src="${cover}" alt="" loading="lazy">` : `<span>${esc(a.slice(0, 1))}</span>`}</div>
+      <div class="hm-album-name">${esc(a)}</div>
+      <div class="hm-album-sub">${count} ${count === 1 ? 'song' : 'songs'}</div>
+    </button>`;
+  const albumsHtml = albumNames.length ? `
+    <section class="hm-albums">
+      <h2 class="hm-h2">Albums</h2>
+      <div class="hm-album-grid" style="--cols:${Math.max(1, Math.min(4, albumNames.length))}">
+        ${albumNames.map(a => albumCard(a, catalog.filter(s => s.album === a).length, `showAlbumDetail(this.dataset.album)" data-album="${escAttr(a)}`, albumCover(a))).join('')}
+      </div>
+    </section>` : '';
 
-  let recentHtml = '';
-  if (recent.length) {
-    recentHtml = `<div class="home-section-label">Recently edited</div>
-    <div class="recent-list">` +
-    recent.map(s => `<button type="button" class="recent-item" onclick="selectSong('${jsAttr(s.id)}')">
-      ${statusCapsule(s.status)}
-      <span class="r-title">${esc(s.title || 'Untitled')}</span>
-      <span class="r-sub">${esc(s.album || '')}</span>
-    </button>`).join('') + `</div>`;
-  }
+  const recentHtml = recent.length ? `
+    <section class="hm-recent">
+      <h2 class="hm-h2">Recently edited</h2>
+      <div class="hm-recent-list">
+        ${recent.map(s => `<button type="button" class="hm-recent-item" onclick="selectSong('${jsAttr(s.id)}')">
+          <span class="hm-thumb">${(s.coverThumb || s.cover) ? `<img src="${s.coverThumb || s.cover}" alt="" loading="lazy">` : ''}</span>
+          <span class="hm-recent-text"><span class="hm-recent-title">${esc(s.title || 'Untitled')}</span><span class="hm-recent-sub">${esc(s.album || 'Unsorted')}</span></span>
+          <span class="hm-recent-status st-${esc(s.status || 'draft')}">${statusLabel(s.status)}</span>
+        </button>`).join('')}
+      </div>
+    </section>` : '';
 
   const statsHtml = total ? `
-    <div class="home-stats">
-      <div class="stat-card"><div class="stat-num">${total}</div><div class="stat-label">Songs</div></div>
-      <div class="stat-card"><div class="stat-num">${albumNames.length}</div><div class="stat-label">Albums</div></div>
-      <div class="stat-card"><div class="stat-num">${byStatus.final}</div><div class="stat-label">Final</div></div>
-    </div>
-    <div class="status-bar-wrap">
-      <div class="status-bar">
-        <div class="seg-draft" style="width:${pct('draft')}%"></div>
-        <div class="seg-production" style="width:${pct('production')}%"></div>
-        <div class="seg-final" style="width:${pct('final')}%"></div>
-      </div>
-      <div class="status-legend">
-        <span><i style="background:var(--draft)"></i>Draft ${byStatus.draft}</span>
-        <span><i style="background:var(--prod)"></i>In production ${byStatus.production}</span>
-        <span><i style="background:var(--final)"></i>Final ${byStatus.final}</span>
-      </div>
-    </div>` : `<div style="color:var(--text-faint);font-size: var(--t-caption);margin-bottom: var(--s6);">The catalog is empty. Add your first song.</div>`;
+    <div class="hm-stats">
+      <div><b>${total}</b> Songs</div>
+      <div><b>${albumNames.length}</b> Albums</div>
+      <div><b>${byStatus.draft}</b> Drafts</div>
+      <div><b>${byStatus.production}</b> In production</div>
+      <div><b>${byStatus.final}</b> Final</div>
+    </div>` : `<p class="sd-empty">The catalog is empty. Add your first song.</p>`;
 
   document.getElementById('detail').innerHTML = `
-  <div class="home">
-    <img class="home-logo" src="logo.png" alt="">
-    <div class="home-title">SHMI</div>
-    <div class="home-sub">Song Catalog</div>
-    ${statsHtml}
-    ${albumsHtml}
-    ${recentHtml}
+  <div class="hm">
+    ${heroHtml}
+    <div class="hm-body">
+      <div class="hm-grid">${albumsHtml}${recentHtml}</div>
+      ${statsHtml}
+    </div>
   </div>`;
+  if (latest && latest.cover) {
+    const bg = document.getElementById('hmHeroBg');
+    if (bg) bg.style.backgroundImage = `url("${String(latest.cover).replace(/"/g, '%22')}")`;
+  }
   syncMobileChrome();
 }
 
 function goHome() {
   if (!confirmDiscard()) return;
+  homePageOpen = false;
   currentId = null;
   currentAlbumName = null;
   filterAlbum = '';
@@ -591,6 +681,7 @@ function formatSecToDuration(sec) {
 
 function showAlbumDetail(name) {
   if (!confirmDiscard()) return;
+  homePageOpen = false;
   currentAlbumName = name;
   currentId = null;
   // Opening an album also scopes the sidebar to it, so the highlighted
@@ -1301,66 +1392,161 @@ function showDetail() {
   ].filter(Boolean);
   const specsHtml = specItems.length ? `<div class="specs">${specItems.join('')}</div>` : '';
 
-  d.innerHTML = `
-  <div class="detail-inner song-detail">
-    ${s.album
-      ? `<button class="back-btn" onclick="showAlbumDetail('${jsAttr(s.album)}')">&#8249; ${esc(s.album)}</button>`
-      : `<button class="back-btn" onclick="goHome()">&#8249; Home</button>`}
-    <div class="detail-head">
-      <div>
-        ${s.album ? `<div class="detail-track-num">Track ${albumTrackPos(s)} \u00b7 ${esc(s.album)}</div>` : ''}
-        <h1 class="detail-title">${esc(s.title || 'Untitled')}</h1>
-      </div>
-      <div class="detail-actions">
-        <button class="icon-btn" onclick="openPerfView()">♪ Perform</button>
-        <button class="icon-btn" onclick="editSong()">Edit</button>
-        <button class="icon-btn danger" onclick="deleteSong()">Delete</button>
-      </div>
-    </div>
-    <div class="badges">
-      ${s.vocal ? `<span class="badge vocal">${esc(s.vocal)}</span>` : ''}
-      <span class="badge status-${s.status||'draft'}">${songStatusLabel}</span>
-      <span class="badge pipeline-${s.pipelineStatus || 'idea'}">${esc(pipelineLabel(s.pipelineStatus))}</span>
-    </div>
-    ${s.cover ? `<div class="cover-block"><img class="cover-img" src="${s.cover}" alt="cover"></div>` : ''}
-    <div class="song-grid" data-active-tab="lyrics">
-      <div class="song-grid-main">
-        ${specsHtml}
-        <div class="song-mobile-tabs" role="tablist">
-          <button type="button" class="song-tab-btn on" data-tab-btn="lyrics" onclick="setSongTab(this,'lyrics')">Lyrics</button>
-          <button type="button" class="song-tab-btn" data-tab-btn="production" onclick="setSongTab(this,'production')">Production</button>
-          <button type="button" class="song-tab-btn" data-tab-btn="prompt" onclick="setSongTab(this,'prompt')">Prompt</button>
-          <button type="button" class="song-tab-btn" data-tab-btn="more" onclick="setSongTab(this,'more')">More</button>
+  // ── v2 song page: hero (cover blown up as backdrop + small cover),
+  // tabs instead of stacked collapsibles. Same data, nothing new stored.
+  if (songTabFor !== s.id) { songTab = 'lyrics'; songTabFor = s.id; }
+  const hist = lyricsHistoryHtml;
+  const tabs = [
+    ['lyrics', 'Lyrics'],
+    ['meaning', 'Meaning'],
+    ['production', 'Production'],
+    ...(hist ? [['versions', 'Versions']] : []),
+    ['rights', 'Rights & links']
+  ];
+  if (!tabs.some(t => t[0] === songTab)) songTab = 'lyrics';
+
+  const metaBits = [
+    `<span class="sd-status st-${esc(s.status || 'draft')}">${songStatusLabel}</span>`,
+    s.vocal ? esc(s.vocal) : '',
+    s.bpm ? `${esc(s.bpm)} BPM` : '',
+    s.key ? esc(s.key) : ''
+  ].filter(Boolean).join('<span class="sd-dot">·</span>');
+
+  const details = [
+    ['Tempo', s.bpm ? s.bpm + ' BPM' : ''],
+    ['Key', s.key],
+    ['Duration', s.duration],
+    ['Vocal', s.vocal],
+    ['Genre', s.genre],
+    ['Stage', pipelineLabel(s.pipelineStatus)]
+  ].filter(r => r[1]).map(r => `<div class="sd-dl-row"><dt>${r[0]}</dt><dd>${esc(r[1])}</dd></div>`).join('');
+
+  const sunoCard = s.suno ? `<section class="sd-card">
+      <div class="sd-card-head"><h3>Suno style prompt</h3><button class="sd-copy" onclick="copySuno()" title="Copy">Copy</button></div>
+      <p class="sd-prompt">${esc(s.suno)}</p>
+    </section>` : '';
+  const sideHtml = `${sunoCard}
+    ${details ? `<section class="sd-card"><div class="sd-card-head"><h3>Song details</h3></div><dl class="sd-dl">${details}</dl></section>` : ''}`;
+
+  const empty = msg => `<p class="sd-empty">${msg}</p>`;
+  const block = (label, text, mono) => text ? `<section class="sd-block"><h4>${label}</h4><div class="sd-text ${mono ? 'mono' : ''}">${esc(text)}</div></section>` : '';
+
+  const panels = {
+    lyrics: `<div class="sd-lyrics-grid">
+        <div class="sd-lyrics-col">
+          ${s.lyrics ? `<div class="sd-lyrics">${formatLyricsV2(s.lyrics)}</div>` : empty('No lyrics yet.')}
         </div>
-        <div class="song-tab-panel" data-tab="lyrics">
-          ${s.lyrics ? `<div class="section">
-            <div class="lyric-head">
-              <div class="section-label">Lyrics</div>
-              <div class="lyric-actions">
-                <button class="mini-btn" onclick="copyLyrics()">Copy lyrics</button>
-                <button class="mini-btn" onclick="printLyrics()">Print lyrics</button>
+        <aside class="sd-side">${sideHtml}</aside>
+      </div>`,
+    meaning: `<div class="sd-read">${s.analysis ? `<div class="sd-meaning">${esc(s.analysis)}</div>` : empty('No analysis yet. Add it by editing the song.')}</div>`,
+    production: `<div class="sd-read">
+        ${block('Suno style prompt', s.suno, true)}
+        ${block('Suno negative prompt', s.sunoNegative, true)}
+        ${block('Instruments / arrangement', s.instruments)}
+        ${block('Production notes', s.production)}
+        ${block('Chord track', s.chords, true)}
+        ${!(s.suno || s.sunoNegative || s.instruments || s.production || s.chords) ? empty('No production notes yet.') : ''}
+      </div>`,
+    versions: `<div class="sd-read">${hist}</div>`,
+    rights: `<div class="sd-read">${rightsBody}${streamLinksHtml}${block('Cross-catalog echo', s.crossCatalogEcho)}</div>`
+  };
+
+  const eyebrow = s.album
+    ? `<button class="sd-eyebrow" onclick="showAlbumDetail('${jsAttr(s.album)}')">${esc(s.album)}<span class="sd-slash">/</span>Track ${String(albumTrackPos(s)).padStart(2, '0')}</button>`
+    : `<button class="sd-eyebrow" onclick="goHome()">Unsorted</button>`;
+
+  d.innerHTML = `
+  <div class="sd ${s.cover ? 'has-cover' : ''}" id="sdRoot">
+    ${s.cover ? '<div class="sd-backdrop" id="sdBackdrop"></div>' : ''}
+    <div class="sd-inner">
+      <button class="sd-back" onclick="goBack()">‹ Back</button>
+      <header class="sd-hero">
+        ${s.cover ? `<img class="sd-cover" src="${s.cover}" alt="">` : ''}
+        <div class="sd-hero-text">
+          ${eyebrow}
+          <h1 class="sd-title">${esc(s.title || 'Untitled')}</h1>
+          <div class="sd-meta">${metaBits}</div>
+          <div class="sd-actions">
+            <button class="sd-btn primary" onclick="openPerfView()"><span aria-hidden="true">♪</span> Perform</button>
+            <button class="sd-btn icon fav ${s.favorite ? 'on' : ''}" onclick="toggleFavorite('${jsAttr(s.id)}')" aria-label="${s.favorite ? 'Remove from favorites' : 'Add to favorites'}" title="Favorite">${s.favorite ? ICON_STAR_FILL : ICON_STAR}</button>
+            <button class="sd-btn desk" onclick="editSong()">Edit</button>
+            <div class="sd-more desk">
+              <button class="sd-btn icon" onclick="toggleSongMenu(event)" aria-label="More">•••</button>
+              <div class="sd-menu" id="sdMenu">
+                <button onclick="closeSongMenu();copyLyrics()">Copy lyrics</button>
+                <button onclick="closeSongMenu();printLyrics()">Print lyrics</button>
+                <button class="danger" onclick="closeSongMenu();deleteSong()">Delete song</button>
               </div>
             </div>
-            <div class="lyrics">${formatLyrics(s.lyrics)}</div>
-          </div>` : ''}
+          </div>
         </div>
-      </div>
-      <div class="song-grid-side">
-        <div class="song-tab-panel" data-tab="prompt">
-          ${s.suno ? `<div class="section"><div class="section-label">Suno style prompt</div><div class="text-block mono suno-block"><button class="copy-btn" onclick="copySuno()">Copy</button>${esc(s.suno)}</div></div>` : ''}
-          ${s.sunoNegative ? `<div class="section"><div class="section-label">Suno negative prompt</div><div class="text-block mono">${esc(s.sunoNegative)}</div></div>` : ''}
-        </div>
-        <div class="song-tab-panel" data-tab="production">
-          ${detailCollapsible('analysis', 'Analysis & chords', analysisBody)}
-        </div>
-        <div class="song-tab-panel" data-tab="more">
-          ${detailCollapsible('rights', 'Rights & credits', rightsBody)}
-          ${hasLinksHistory ? detailCollapsible('links', 'Links & history', linksBody) : ''}
-        </div>
-      </div>
+      </header>
+      <nav class="sd-tabs" role="tablist">
+        ${tabs.map(([k, l]) => `<button type="button" role="tab" class="sd-tab ${k === songTab ? 'on' : ''}" onclick="setSongTabV2('${k}')">${l}</button>`).join('')}
+      </nav>
+      <div class="sd-panel">${panels[songTab]}</div>
     </div>
   </div>`;
+  if (s.cover) {
+    const bd = document.getElementById('sdBackdrop');
+    if (bd) bd.style.backgroundImage = `url("${String(s.cover).replace(/"/g, '%22')}")`;
+    applyAmbient(s);
+  }
   syncMobileChrome();
+}
+
+// ── v2 song page helpers ──
+let songTab = 'lyrics', songTabFor = null;
+function setSongTabV2(tab) {
+  songTab = tab;
+  showDetail();
+}
+function toggleSongMenu(e) {
+  e.stopPropagation();
+  document.getElementById('sdMenu')?.classList.toggle('open');
+}
+function closeSongMenu() { document.getElementById('sdMenu')?.classList.remove('open'); }
+document.addEventListener('click', e => { if (!e.target.closest('.sd-more')) closeSongMenu(); });
+
+// Average colour of the cover, used as a faint tint behind the page.
+const ambientCache = new Map();
+function applyAmbient(s) {
+  const root = document.getElementById('sdRoot');
+  if (!root) return;
+  const set = rgb => { root.style.setProperty('--amb', rgb); };
+  if (ambientCache.has(s.id)) { set(ambientCache.get(s.id)); return; }
+  const img = new Image();
+  img.crossOrigin = 'anonymous';
+  img.onload = () => {
+    try {
+      const c = document.createElement('canvas'); c.width = c.height = 24;
+      const x = c.getContext('2d', { willReadFrequently: true });
+      x.drawImage(img, 0, 0, 24, 24);
+      const px = x.getImageData(0, 0, 24, 24).data;
+      let r = 0, g = 0, b = 0, w = 0;
+      for (let i = 0; i < px.length; i += 4) {
+        // Weight saturated, mid-bright pixels so black backgrounds don't win.
+        const mx = Math.max(px[i], px[i+1], px[i+2]), mn = Math.min(px[i], px[i+1], px[i+2]);
+        const wt = (mx - mn + 8) * (mx > 30 ? 1 : 0.1);
+        r += px[i] * wt; g += px[i+1] * wt; b += px[i+2] * wt; w += wt;
+      }
+      const rgb = `${Math.round(r/w)}, ${Math.round(g/w)}, ${Math.round(b/w)}`;
+      ambientCache.set(s.id, rgb);
+      if (currentId === s.id) set(rgb);
+    } catch (err) { /* cross-origin cover: no tint */ }
+  };
+  img.src = s.coverThumb || s.cover;
+}
+
+// Lyrics as sections: a line that is only [Tag] becomes a gold label.
+function formatLyricsV2(txt) {
+  return String(txt).split('\n').map(line => {
+    const t = line.trim();
+    const m = t.match(/^\[([^\]]+)\]$/);
+    if (m) return `<div class="sd-sec">${esc(m[1])}</div>`;
+    if (!t) return '<div class="sd-gap"></div>';
+    return `<div class="sd-line">${esc(line).replace(/\[([^\]]+)\]/g, '<span class="tag">[$1]</span>')}</div>`;
+  }).join('');
 }
 
 function formatLyrics(txt) {
@@ -1393,6 +1579,7 @@ function copyLyrics() {
   navigator.clipboard.writeText(text).then(() => {
     const btn = document.querySelector('.lyric-actions .mini-btn');
     if (btn) { btn.textContent = 'Copied!'; btn.classList.add('done'); setTimeout(() => { btn.textContent='Copy lyrics'; btn.classList.remove('done'); }, 1800); }
+    else showToast('Lyrics copied', 'success');
   });
 }
 
@@ -1690,6 +1877,7 @@ async function doImport() {
         vocalistMasterPct:s.vocalistMasterPct!=null?s.vocalistMasterPct:'', crossCatalogEcho:s.crossCatalogEcho||'',
         lyricsHistory:(s.lyricsHistory||[]).slice(-LYRICS_HISTORY_MAX), trackNumber:s.trackNumber!=null?s.trackNumber:null,
         perfSheet:s.perfSheet||'',
+        favorite: s.favorite != null ? !!s.favorite : !!(catalog.find(x => x.id === id) || {}).favorite,
         createdAt:s.createdAt||Date.now(), updatedAt:Date.now()
       }};
     });
@@ -1739,7 +1927,7 @@ function copySuno() {
   const s = catalog.find(x => x.id === currentId);
   if (!s || !s.suno) return;
   navigator.clipboard.writeText(s.suno).then(() => {
-    const btn = document.querySelector('.copy-btn');
+    const btn = document.querySelector('.copy-btn, .sd-copy');
     if (btn) { btn.textContent = 'Copied!'; btn.classList.add('copied'); setTimeout(() => { btn.textContent='Copy'; btn.classList.remove('copied'); }, 1800); }
   });
 }
@@ -1840,7 +2028,7 @@ function renderQuickFilters() {
 // the same state the rest of the app already tracks -- there's no separate
 // "current mobile screen" variable to keep in sync.
 function isDetailScreenActive() {
-  return !!(currentId || currentAlbumName || isEditing || isEditingAlbum || perfIsOpen());
+  return !!(currentId || currentAlbumName || homePageOpen || isEditing || isEditingAlbum || perfIsOpen());
 }
 
 function syncMobileChrome() {
@@ -2007,6 +2195,15 @@ window.perfFont = perfFont;
 window.togglePerfNotes = togglePerfNotes;
 window.perfJumpTo = perfJumpTo;
 window.perfTogglePlay = perfTogglePlay;
+window.setSongTabV2 = setSongTabV2;
+window.setSideMode = setSideMode;
+window.toggleAlbumOpen = toggleAlbumOpen;
+window.toggleFavorite = toggleFavorite;
+window.toggleGearMenu = toggleGearMenu;
+window.closeGearMenu = closeGearMenu;
+window.openHomePage = openHomePage;
+window.toggleSongMenu = toggleSongMenu;
+window.closeSongMenu = closeSongMenu;
 window.perfSpeed = perfSpeed;
 window.editPerfSheet = editPerfSheet;
 window.savePerfSheet = savePerfSheet;
@@ -2071,6 +2268,9 @@ function applyView(state) {
     } else if (v === 'album' && state.name) {
       closePerfView();
       showAlbumDetail(state.name);
+    } else if (v === 'homepage') {
+      closePerfView();
+      openHomePage();
     } else {
       closePerfView();
       goHome();
