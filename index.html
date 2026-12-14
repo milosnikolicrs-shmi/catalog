@@ -10,7 +10,7 @@
 <meta name="theme-color" content="#0a0a0c">
 <link rel="manifest" href="manifest.json">
 <title>SHMI Catalog</title>
-<link rel="stylesheet" href="styles.css?v=2026-12-13-v2d">
+<link rel="stylesheet" href="styles.css?v=2026-12-15-banner">
 <script>
 /* iOS Home Screen app (black-translucent + viewport-fit=cover): on some iOS
    versions the layout viewport is shorter than the screen by the status-bar
@@ -195,7 +195,7 @@ let detailSectionsOpen = { rights: false, analysis: false, links: false };
 function confirmDiscard() {
   if (!isEditing && !isEditingAlbum && !isEditingPerf) return true;
   if (!confirm('Discard unsaved changes?')) return false;
-  isEditing = false; editBuffer = null; pendingCover = null;
+  isEditing = false; editBuffer = null; pendingCover = null; pendingBanner = null;
   isEditingAlbum = false; albumEditBuffer = null; pendingAlbumCover = null;
   isEditingPerf = false; perfEditEntries = null;
   return true;
@@ -315,6 +315,17 @@ async function compressImage(dataUrl, maxSize=700, quality=0.78) {
     img.onerror = () => resolve(dataUrl);
     img.src = dataUrl;
   });
+}
+
+// Wide banner: shrink until the data URL fits a budget, so cover + banner +
+// lyrics stay well under Firestore's 1 MiB per song.
+async function compressToBudget(dataUrl, maxSize = 2400, budgetChars = 440000) {
+  let size = maxSize, q = 0.8, out = await compressImage(dataUrl, size, q);
+  while (out.length > budgetChars && (q > 0.5 || size > 1200)) {
+    if (q > 0.5) q -= 0.08; else size = Math.round(size * 0.85);
+    out = await compressImage(dataUrl, size, q);
+  }
+  return out;
 }
 
 // ── SIDEBAR ────────────────────────────────────────────────────────
@@ -544,10 +555,11 @@ function showHome() {
   const recent = byTime.slice(latest ? 1 : 0, (latest ? 1 : 0) + 4);
   const albumNames = Array.from(new Set(catalog.map(s => s.album).filter(Boolean))).sort((a, b) => a.localeCompare(b));
 
-  // ── Continue working: the last song touched, its cover across the top ──
+  // ── Continue working: the last song touched, its banner (or cover) across the top ──
+  const heroArt = latest ? (latest.banner || latest.cover || '') : '';
   const heroHtml = latest ? `
-    <section class="hm-hero ${latest.cover ? 'has-cover' : ''}">
-      ${latest.cover ? '<div class="hm-hero-bg" id="hmHeroBg"></div>' : ''}
+    <section class="hm-hero ${heroArt ? 'has-cover' : ''} ${latest.banner ? 'has-banner' : ''}">
+      ${heroArt ? '<div class="hm-hero-bg" id="hmHeroBg"></div>' : ''}
       <div class="hm-hero-text">
         <button class="sd-back" onclick="goBack()">‹ Back</button>
         <div class="hm-eyebrow">Continue working</div>
@@ -610,9 +622,9 @@ function showHome() {
       ${statsHtml}
     </div>
   </div>`;
-  if (latest && latest.cover) {
+  if (heroArt) {
     const bg = document.getElementById('hmHeroBg');
-    if (bg) bg.style.backgroundImage = `url("${String(latest.cover).replace(/"/g, '%22')}")`;
+    if (bg) bg.style.backgroundImage = `url("${String(heroArt).replace(/"/g, '%22')}")`;
   }
   syncMobileChrome();
 }
@@ -1456,8 +1468,8 @@ function showDetail() {
     : `<button class="sd-eyebrow" onclick="goHome()">Unsorted</button>`;
 
   d.innerHTML = `
-  <div class="sd ${s.cover ? 'has-cover' : ''}" id="sdRoot">
-    ${s.cover ? '<div class="sd-backdrop" id="sdBackdrop"></div>' : ''}
+  <div class="sd ${s.cover || s.banner ? 'has-cover' : ''} ${s.banner ? 'has-banner' : ''}" id="sdRoot">
+    ${s.cover || s.banner ? '<div class="sd-backdrop" id="sdBackdrop"></div>' : ''}
     <div class="sd-inner">
       <button class="sd-back" onclick="goBack()">‹ Back</button>
       <header class="sd-hero">
@@ -1487,10 +1499,12 @@ function showDetail() {
       <div class="sd-panel">${panels[songTab]}</div>
     </div>
   </div>`;
-  if (s.cover) {
+  // A dedicated wide banner wins; otherwise the cover is blown up.
+  const backdropArt = s.banner || s.cover;
+  if (backdropArt) {
     const bd = document.getElementById('sdBackdrop');
-    if (bd) bd.style.backgroundImage = `url("${String(s.cover).replace(/"/g, '%22')}")`;
-    applyAmbient(s);
+    if (bd) bd.style.backgroundImage = `url("${String(backdropArt).replace(/"/g, '%22')}")`;
+    if (s.cover || s.coverThumb) applyAmbient(s);
   }
   syncMobileChrome();
 }
@@ -1615,8 +1629,8 @@ function mp3Placeholder() { showToast('MP3 upload coming in the cloud version', 
 // ── EDIT FORM ──────────────────────────────────────────────────────
 function newSong(album) {
   if (!confirmDiscard()) return;
-  pendingCover = null;
-  editBuffer = { id: uid(), title:'', vocal:'Intimate female', status:'draft', pipelineStatus:'idea', album: album || '', bpm:'', key:'', duration:'', genre:'', lyrics:'', suno:'', sunoNegative:'', production:'', instruments:'', chords:'', analysis:'', cover:'', coverThumb:'', spotify:'', apple:'', youtube:'', soundcloud:'', deezer:'', audioName:'', credits:[], sokojStatus:'not-filed', vocalistMasterPct:'', crossCatalogEcho:'', lyricsHistory:[], trackNumber: null, perfSheet:'', createdAt: Date.now() };
+  pendingCover = null; pendingBanner = null;
+  editBuffer = { id: uid(), title:'', vocal:'Intimate female', status:'draft', pipelineStatus:'idea', album: album || '', bpm:'', key:'', duration:'', genre:'', lyrics:'', suno:'', sunoNegative:'', production:'', instruments:'', chords:'', analysis:'', cover:'', coverThumb:'', banner:'', spotify:'', apple:'', youtube:'', soundcloud:'', deezer:'', audioName:'', credits:[], sokojStatus:'not-filed', vocalistMasterPct:'', crossCatalogEcho:'', lyricsHistory:[], trackNumber: null, perfSheet:'', createdAt: Date.now() };
   currentId = editBuffer.id;
   isEditing = true;
   showEditForm(editBuffer);
@@ -1626,7 +1640,7 @@ function newSong(album) {
 function editSong() {
   const s = catalog.find(x => x.id === currentId);
   if (!s) return;
-  pendingCover = null;
+  pendingCover = null; pendingBanner = null;
   editBuffer = { ...s, _prevLyrics: s.lyrics || '' };
   isEditing = true;
   showEditForm(editBuffer);
@@ -1710,6 +1724,16 @@ function showEditForm(s) {
         </div>
       </div>
       <div class="field">
+        <label>Banner (optional, wide image for the top of the song page — without it the cover is used)</label>
+        <div class="banner-upload">
+          <div id="bannerPreviewWrap">${s.banner ? `<img class="banner-preview" src="${s.banner}">` : `<div class="banner-preview-empty">No banner — the cover is used</div>`}</div>
+          <div style="display:flex;gap: var(--s2);align-items:center;flex-wrap:wrap;">
+            <input type="file" id="f_banner_file" accept="image/*" onchange="handleBannerUpload(event)" style="font-size: var(--t-caption);color:var(--text-dim);">
+            ${s.banner ? `<button class="btn" style="flex:0;" onclick="removeBanner()">Remove banner</button>` : ''}
+          </div>
+        </div>
+      </div>
+      <div class="field">
         <label>Streaming links</label>
         <div style="display:flex;flex-direction:column;gap: var(--s2);">
           <input id="f_spotify" type="text" value="${escAttr(s.spotify)}" placeholder="Spotify URL">
@@ -1738,6 +1762,22 @@ function handleCoverUpload(e) {
     document.getElementById('coverPreviewWrap').innerHTML = `<img id="coverPreview" class="cover-preview" src="${pendingCover}">`;
   };
   reader.readAsDataURL(file);
+}
+
+let pendingBanner = null;
+function handleBannerUpload(e) {
+  const file = e.target.files[0];
+  if (!file) return;
+  const reader = new FileReader();
+  reader.onload = ev => {
+    pendingBanner = ev.target.result;
+    document.getElementById('bannerPreviewWrap').innerHTML = `<img class="banner-preview" src="${pendingBanner}">`;
+  };
+  reader.readAsDataURL(file);
+}
+function removeBanner() {
+  pendingBanner = '';
+  document.getElementById('bannerPreviewWrap').innerHTML = `<div class="banner-preview-empty">No banner — the cover is used</div>`;
 }
 
 function removeCover() {
@@ -1779,6 +1819,10 @@ async function saveSong() {
     editBuffer.cover = pendingCover ? await compressImage(pendingCover) : '';
     editBuffer.coverThumb = pendingCover ? await compressImage(pendingCover, COVER_THUMB_SIZE, 0.72) : '';
     pendingCover = null;
+  }
+  if (pendingBanner !== null) {
+    editBuffer.banner = pendingBanner ? await compressToBudget(pendingBanner) : '';
+    pendingBanner = null;
   }
   if (!editBuffer.title.trim()) editBuffer.title = 'Untitled';
   const dup = findDuplicate(editBuffer.lyrics, editBuffer.id);
@@ -1879,7 +1923,7 @@ async function doImport() {
         pipelineStatus:s.pipelineStatus||'idea', duration:s.duration||'',
         album:s.album||'', bpm:s.bpm||'', key:s.key||'', genre:s.genre||'',
         lyrics:s.lyrics||'', suno:s.suno||'', sunoNegative:s.sunoNegative||'', production:s.production||'',
-        instruments:s.instruments||'', chords:s.chords||'', analysis:s.analysis||'', cover:s.cover||'', coverThumb:s.coverThumb||'',
+        instruments:s.instruments||'', chords:s.chords||'', analysis:s.analysis||'', cover:s.cover||'', coverThumb:s.coverThumb||'', banner:s.banner||'',
         spotify:safeExternalUrl(s.spotify), apple:safeExternalUrl(s.apple), youtube:safeExternalUrl(s.youtube),
         soundcloud:safeExternalUrl(s.soundcloud), deezer:safeExternalUrl(s.deezer), audioName:s.audioName||'',
         credits:s.credits||[], sokojStatus:s.sokojStatus||'not-filed',
@@ -2225,6 +2269,8 @@ window.toggleFavorite = toggleFavorite;
 window.toggleGearMenu = toggleGearMenu;
 window.closeGearMenu = closeGearMenu;
 window.openHomePage = openHomePage;
+window.handleBannerUpload = handleBannerUpload;
+window.removeBanner = removeBanner;
 window.toggleSongMenu = toggleSongMenu;
 window.closeSongMenu = closeSongMenu;
 window.perfSpeed = perfSpeed;
